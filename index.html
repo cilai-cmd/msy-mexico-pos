@@ -1,0 +1,3118 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>26/27 MSY Form 2 "Mexico" POS | 校園美食攤位點餐系統</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- QRCode 生成庫 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- jsQR 離線相機掃碼解析庫 -->
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        html, body {
+            background-color: #FAF8F5;
+            color: #1E293B;
+            height: 100dvh;
+            width: 100vw;
+            overflow: hidden;
+            margin: 0;
+            padding: 0;
+        }
+        /* 客人手機模式允許頁面自然捲動 */
+        html:has(body.customer-mode-active),
+        body.customer-mode-active {
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            height: auto !important;
+            min-height: 100dvh !important;
+            -webkit-overflow-scrolling: touch;
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .btn-press:active { transform: scale(0.97); }
+
+        /* 已叫號訂單卡片原地柔和脈動提示（絕不遮蔽畫面） */
+        @keyframes called-pulse {
+            0%, 100% { border-color: #D97706; box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.35); }
+            50% { border-color: #DC2626; box-shadow: 0 0 0 6px rgba(220, 38, 38, 0); }
+        }
+        .order-called-card {
+            animation: called-pulse 1.8s infinite;
+            background-color: #FFFBEB !important;
+        }
+
+        /* 新訂單彈跳進場 */
+        @keyframes new-order-pop {
+            0% { transform: scale(0.95); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-new-order {
+            animation: new-order-pop 0.3s ease-out forwards;
+        }
+
+        /* ========================================== */
+        /* 熱感應小票專屬列印樣式 (平時完全隱藏)         */
+        /* ========================================== */
+        #receipt-print-area {
+            display: none !important;
+        }
+        @media print {
+            @page {
+                size: 58mm auto;
+                margin: 2mm;
+            }
+            html, body {
+                height: auto !important;
+                width: auto !important;
+                overflow: visible !important;
+                background: #FFFFFF !important;
+                color: #000000 !important;
+            }
+            body > *:not(#receipt-print-area) {
+                display: none !important;
+            }
+            #receipt-print-area {
+                display: block !important;
+                width: 100%;
+                max-width: 56mm;
+                margin: 0 auto;
+                font-family: "Noto Sans TC", "Courier New", monospace;
+                color: #000000;
+                background: #FFFFFF;
+                padding: 2mm 1mm;
+            }
+        }
+    </style>
+</head>
+<body class="font-sans flex flex-col select-none">
+
+    <!-- 熱感應小票專用列印容器 (平時完全隱藏) -->
+    <div id="receipt-print-area"></div>
+
+    <!-- ========================================== -->
+    <!-- 系統登入鎖定遮罩 (Auth Login Gate)          -->
+    <!-- ========================================== -->
+    <div id="login-gate" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-[#FAF8F5] border-2 border-[#E5E0D8] rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl">
+            <div class="text-center mb-5">
+                <div class="w-16 h-16 rounded-2xl bg-amber-100 border-2 border-amber-300 flex items-center justify-center text-4xl mx-auto mb-3 shadow-xs">🌮</div>
+                <span class="inline-block bg-amber-500/15 text-amber-800 border border-amber-300 text-[11px] font-black px-3 py-0.5 rounded-full mb-1.5">CAMPUS FOOD FAIR POS</span>
+                <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">26/27 MSY Form 2 "Mexico"</h1>
+                <p id="login-subtitle" class="text-xs text-slate-500 font-bold mt-1">請登入工作人員或管理者帳號以啟用系統</p>
+            </div>
+
+            <form onsubmit="handleLoginSubmit(event)" class="space-y-3.5">
+                <div>
+                    <label id="login-user-label" class="block text-xs font-extrabold text-slate-700 mb-1">帳號 Username</label>
+                    <input type="text" id="login-username" autocomplete="off" placeholder="admin / staff" class="w-full bg-white border border-[#E5E0D8] rounded-2xl px-4 py-3 font-extrabold text-slate-900 focus:outline-none focus:border-[#D97706]">
+                </div>
+                <div>
+                    <label id="login-pass-label" class="block text-xs font-extrabold text-slate-700 mb-1">密碼 Password</label>
+                    <input type="password" id="login-password" placeholder="••••••••" class="w-full bg-white border border-[#E5E0D8] rounded-2xl px-4 py-3 font-extrabold text-slate-900 focus:outline-none focus:border-[#D97706]">
+                </div>
+
+                <div id="login-error-msg" class="hidden bg-red-50 border border-red-200 text-red-700 text-xs font-extrabold px-3.5 py-2 rounded-xl text-center">
+                    ⚠️ 帳號或密碼錯誤，請重新輸入！
+                </div>
+
+                <button type="submit" id="login-submit-btn" class="w-full bg-[#D97706] hover:bg-amber-700 text-white font-black text-base py-3.5 rounded-2xl shadow-md transition btn-press flex items-center justify-center gap-2">
+                    <span>🔓</span>
+                    <span id="login-btn-text">登入系統 / Sign In</span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 單行精簡頂部工作列 (固定高度 56px)            -->
+    <!-- ========================================== -->
+    <header id="staff-header" class="h-[56px] bg-white border-b border-[#E5E0D8] px-2.5 sm:px-4 flex items-center justify-between gap-1.5 shrink-0 z-30 shadow-2xs">
+        
+        <!-- 左側：攤位名稱 + 登入角色徽章 -->
+        <div class="flex items-center gap-2 min-w-0">
+            <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-lg sm:text-xl shrink-0">🌮</div>
+            <div class="min-w-0">
+                <h1 id="header-title" class="font-black text-xs sm:text-sm text-slate-900 tracking-tight truncate">26/27 MSY Form 2 "Mexico"</h1>
+                <div class="flex items-center gap-1.5">
+                    <span id="role-badge" class="inline-flex items-center text-[10px] font-black px-1.5 py-0.2 rounded bg-slate-100 text-slate-700">👑 Admin</span>
+                    <span id="header-voucher-pill" class="hidden xl:inline-flex items-center gap-1 text-amber-800 text-[10px] font-extrabold">
+                        🎟️ 只接受現金券
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 中央：分段式分頁切換器 -->
+        <nav class="flex items-center bg-[#FAF8F5] border border-[#E5E0D8] p-1 rounded-xl shrink-0">
+            <button onclick="switchTab('pos')" id="tab-pos" class="px-2.5 sm:px-3.5 py-1.5 rounded-lg font-extrabold text-xs transition-all flex items-center gap-1 bg-[#D97706] text-white shadow-2xs">
+                <i data-lucide="shopping-bag" class="w-3.5 h-3.5"></i>
+                <span id="nav-pos-text">點餐收銀</span>
+            </button>
+            <button onclick="switchTab('kds')" id="tab-kds" class="relative px-2.5 sm:px-3.5 py-1.5 rounded-lg font-extrabold text-xs transition-all flex items-center gap-1 text-slate-600 hover:text-slate-900">
+                <i data-lucide="chef-hat" class="w-3.5 h-3.5"></i>
+                <span id="nav-kds-text">出餐叫號</span>
+                <span id="pending-badge" class="hidden bg-red-600 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full">0</span>
+            </button>
+            <button onclick="switchTab('admin')" id="tab-admin" class="px-2.5 sm:px-3.5 py-1.5 rounded-lg font-extrabold text-xs transition-all flex items-center gap-1 text-slate-600 hover:text-slate-900">
+                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                <span id="nav-admin-text" class="hidden md:inline">菜單與統計</span>
+                <span id="nav-admin-short" class="md:hidden">管理</span>
+            </button>
+        </nav>
+
+        <!-- 右側：掃碼匯入 + 客人QR + 自動印單 + 語言 + 登出鎖定 -->
+        <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <!-- 收銀台掃描客人離線訂單 QR 按鈕 -->
+            <button onclick="openScanOrderQrModal()" id="btn-scan-order-qr" class="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-2 sm:px-2.5 py-1.5 rounded-xl shadow-2xs transition btn-press flex items-center gap-1">
+                <span>📷</span>
+                <span id="header-scan-qr-text" class="hidden md:inline">掃碼匯入</span>
+            </button>
+
+            <!-- 客人點餐 QR 按鈕 -->
+            <button onclick="openCustomerQrModal()" id="btn-customer-qr" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-extrabold text-xs px-2 sm:px-2.5 py-1.5 rounded-xl transition btn-press flex items-center gap-1">
+                <span>📱</span>
+                <span id="header-qr-text" class="hidden lg:inline">客人QR</span>
+                <span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
+            </button>
+
+            <!-- 自動印單 -->
+            <button onclick="toggleAutoPrint()" id="btn-auto-print-header" title="送單自動列印小票開關" class="bg-emerald-50 hover:bg-emerald-100 text-[#059669] border border-emerald-200 font-bold text-xs px-2 sm:px-2.5 py-1.5 rounded-xl transition btn-press flex items-center gap-1">
+                <span>🖨️</span>
+                <span id="header-autoprint-text" class="hidden xl:inline">自動印:開</span>
+            </button>
+
+            <!-- 中/EN/PT 語言切換 -->
+            <button onclick="cycleLanguage()" id="lang-toggle-btn" class="bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs px-2.5 py-1.5 rounded-xl transition btn-press flex items-center gap-1">
+                <span>🌐</span>
+                <span id="lang-btn-label">中文</span>
+            </button>
+
+            <!-- 登出/鎖定 -->
+            <button onclick="logoutSystem()" title="登出並鎖定系統" class="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-extrabold text-xs px-2 sm:px-2.5 py-1.5 rounded-xl transition btn-press flex items-center gap-1">
+                <span>🔒</span>
+                <span id="header-logout-text" class="hidden lg:inline">鎖定</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ========================================== -->
+    <!-- 主視圖容器 (工作人員模式下鎖定 100dvh - 56px)  -->
+    <!-- ========================================== -->
+    <main id="staff-main" class="h-[calc(100dvh-56px)] w-full overflow-hidden relative">
+
+        <!-- ========================================== -->
+        <!-- 分頁 1：點餐收銀 (iPad 橫向 60/40 潔淨雙欄)   -->
+        <!-- ========================================== -->
+        <section id="view-pos" class="h-full w-full flex flex-col md:flex-row overflow-hidden">
+            
+            <!-- 左側餐點操作區 (60% 寬度，內部獨立捲動) -->
+            <div class="w-full md:w-[60%] h-full flex flex-col overflow-hidden p-3 sm:p-4 md:pr-2.5">
+                
+                <!-- 1. 分類頁籤列 -->
+                <div class="flex items-center justify-between gap-2 pb-2.5 shrink-0">
+                    <div class="flex space-x-1.5 overflow-x-auto no-scrollbar flex-1" id="category-filters"></div>
+                    <span id="mobile-voucher-pill" class="md:hidden bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black px-2 py-1 rounded-lg shrink-0">🎟️ 僅限現金券</span>
+                </div>
+
+                <!-- 2. 快速客製化備註條 -->
+                <div class="bg-white rounded-2xl px-3 py-2 mb-3 border border-[#E5E0D8] shadow-2xs shrink-0">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="text-[11px] font-bold text-slate-500 flex items-center gap-1 truncate">
+                            🏷️ <span id="note-hint-prefix">點擊標籤為</span>
+                            <span id="selected-item-hint" class="text-[#D97706] font-extrabold underline truncate max-w-[150px]">購物車項目</span>
+                            <span id="note-hint-suffix">加備註：</span>
+                        </span>
+                        <button onclick="openCustomNoteModal()" id="btn-manual-note" class="text-[11px] font-extrabold text-[#D97706] bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-lg transition shrink-0">
+                            + 手動備註
+                        </button>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5" id="quick-tags"></div>
+                </div>
+
+                <!-- 3. 餐點按鈕卡片網格 (獨立捲動區) -->
+                <div class="flex-1 min-h-0 overflow-y-auto pr-0.5 pb-20 md:pb-1">
+                    <div id="menu-grid" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3"></div>
+                </div>
+            </div>
+
+            <!-- 手機/直向小螢幕底部懸浮購物車按鈕條 -->
+            <div class="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-[#E5E0D8] px-4 py-2.5 shadow-lg z-30 flex items-center justify-between">
+                <div>
+                    <p class="text-[11px] text-slate-500 font-bold"><span id="mobile-selected-label">已選</span> <span id="mobile-cart-count" class="font-black text-[#D97706]">0</span> <span id="mobile-items-unit">件</span></p>
+                    <p class="text-lg font-black text-slate-900">$<span id="mobile-cart-total">0</span> <span class="text-xs font-bold text-amber-700" id="mobile-voucher-unit">現金券</span></p>
+                </div>
+                <button onclick="toggleMobileCart(true)" class="bg-[#D97706] hover:bg-amber-700 text-white font-extrabold px-5 py-2.5 rounded-xl shadow-xs btn-press flex items-center gap-1.5 text-sm">
+                    <span id="mobile-checkout-btn">現金券結帳</span>
+                    <span>➔</span>
+                </button>
+            </div>
+
+            <!-- 右側結帳工作台 (40% 寬度，上下固定、中間清單獨立捲動) -->
+            <div id="cart-drawer" class="hidden md:flex fixed md:static inset-0 z-40 md:z-auto w-full md:w-[40%] h-full flex-col bg-white md:border-l border-[#E5E0D8] overflow-hidden">
+                
+                <!-- 頂部：單號標題 + 重印/清空 + 優惠折扣對象快選 -->
+                <div class="shrink-0 border-b border-[#E5E0D8]">
+                    <div class="bg-slate-900 text-white px-3.5 py-2.5 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="text-base shrink-0">🧾</span>
+                            <h2 id="cart-title" class="font-extrabold text-xs sm:text-sm truncate">當前點餐清單</h2>
+                            <span class="bg-[#D97706] text-white text-xs font-black px-2 py-0.5 rounded-md shrink-0">#<span id="next-order-num">001</span></span>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button onclick="reprintLastOrder()" id="btn-reprint-last" class="hidden text-[11px] font-extrabold bg-amber-400 hover:bg-amber-300 text-slate-950 px-2 py-1 rounded-lg transition">
+                                重印 #<span id="reprint-last-num">001</span>
+                            </button>
+                            <button onclick="clearCart()" id="btn-clear-cart" class="text-xs font-bold text-slate-300 hover:text-white hover:bg-white/10 px-2 py-1 rounded-lg transition">清空</button>
+                            <button onclick="toggleMobileCart(false)" id="btn-back-menu" class="md:hidden bg-white/20 text-white font-bold px-2.5 py-1 rounded-lg text-xs">返回</button>
+                        </div>
+                    </div>
+
+                    <!-- 優惠折扣對象橫向快選列 -->
+                    <div class="bg-[#FAF8F5] px-3.5 py-2">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <span id="pos-discount-label" class="text-[11px] font-extrabold text-slate-700">🎁 優惠折扣對象：</span>
+                            <span id="pos-discount-badge" class="text-[11px] font-extrabold text-[#D97706]">原價計算</span>
+                        </div>
+                        <div id="pos-discount-pills" class="flex gap-1.5 overflow-x-auto no-scrollbar"></div>
+                    </div>
+                </div>
+
+                <!-- 中段：已點品項清單 (flex-1 彈性填滿，僅在品項多時內部捲動) -->
+                <div id="cart-items-container" class="flex-1 min-h-0 overflow-y-auto p-3 space-y-2 bg-white">
+                    <div id="empty-cart-msg" class="h-full flex flex-col items-center justify-center text-slate-400 py-6">
+                        <div class="w-14 h-14 rounded-2xl bg-[#FAF8F5] border border-[#E5E0D8] flex items-center justify-center text-3xl mb-2.5">🌮</div>
+                        <p id="empty-cart-title" class="font-extrabold text-sm text-slate-500">尚未選擇任何餐點</p>
+                        <p id="empty-cart-sub" class="text-xs mt-0.5">點擊左側餐點卡片即可加入</p>
+                    </div>
+                </div>
+
+                <!-- 底部：固定現金券結帳區 (永遠貼齊視窗右下角) -->
+                <div class="bg-[#FAF8F5] border-t border-[#E5E0D8] p-3 sm:p-3.5 space-y-2.5 shrink-0">
+                    
+                    <!-- 金額匯總 -->
+                    <div>
+                        <div id="subtotal-discount-row" class="hidden flex items-center justify-between text-[11px] font-bold text-slate-500 mb-0.5">
+                            <span><span id="lbl-orig-subtotal">小計原價</span>: $<span id="cart-subtotal-amount">0</span></span>
+                            <span class="text-[#059669] font-extrabold"><span id="lbl-discount-deduct">優惠減免</span>: -$<span id="cart-discount-amount">0</span></span>
+                        </div>
+                        <div class="flex items-baseline justify-between">
+                            <div>
+                                <span id="total-due-label" class="text-slate-900 font-black text-xs sm:text-sm block">應收現金券總額</span>
+                                <span id="voucher-policy-sub" class="text-[10px] font-bold text-amber-700">🎟️ 不設現金找贖 / No Cash Change</span>
+                            </div>
+                            <span id="cart-total-amount" class="text-2xl sm:text-3xl font-black text-[#D97706] tracking-tight">$0</span>
+                        </div>
+                    </div>
+
+                    <!-- 現金券面額快捷計算機 -->
+                    <div class="bg-white rounded-2xl p-2.5 border border-[#E5E0D8] space-y-2 shadow-2xs">
+                        <div class="grid grid-cols-6 gap-1">
+                            <button onclick="addVoucherAmount(5)" class="bg-[#FAF8F5] hover:bg-amber-100 text-slate-800 border border-[#E5E0D8] font-extrabold text-xs py-1.5 rounded-lg transition btn-press">+$5</button>
+                            <button onclick="addVoucherAmount(10)" class="bg-[#FAF8F5] hover:bg-amber-100 text-slate-800 border border-[#E5E0D8] font-extrabold text-xs py-1.5 rounded-lg transition btn-press">+$10</button>
+                            <button onclick="addVoucherAmount(20)" class="bg-[#FAF8F5] hover:bg-amber-100 text-slate-800 border border-[#E5E0D8] font-extrabold text-xs py-1.5 rounded-lg transition btn-press">+$20</button>
+                            <button onclick="addVoucherAmount(50)" class="bg-[#FAF8F5] hover:bg-amber-100 text-slate-800 border border-[#E5E0D8] font-extrabold text-xs py-1.5 rounded-lg transition btn-press">+$50</button>
+                            <button onclick="setVoucherExact()" id="btn-voucher-exact" class="bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-[11px] py-1.5 rounded-lg transition btn-press">剛剛好</button>
+                            <button onclick="resetVoucherReceived()" id="btn-reset-voucher" class="bg-stone-200 hover:bg-stone-300 text-slate-700 font-extrabold text-[11px] py-1.5 rounded-lg transition btn-press">清除</button>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2 items-center">
+                            <div class="flex items-center bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-2.5 py-1.5">
+                                <span id="voucher-received-label" class="text-[11px] font-bold text-slate-500 mr-1 shrink-0">實收券額 $</span>
+                                <input type="number" id="voucher-received-input" oninput="calculateVoucherBalance()" placeholder="0" class="w-full bg-transparent font-black text-slate-900 text-sm focus:outline-none text-right">
+                            </div>
+                            <div class="bg-[#FAF8F5] rounded-xl px-2.5 py-1.5 border border-[#E5E0D8] flex items-center justify-between">
+                                <span id="voucher-diff-label" class="text-[11px] font-bold text-slate-400">狀態</span>
+                                <span id="voucher-diff-display" class="text-xs font-black text-slate-400">$0</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 確認收券並送單大按鈕 -->
+                    <button onclick="submitOrder()" id="submit-order-btn" class="w-full bg-[#059669] hover:bg-emerald-700 text-white font-black text-sm sm:text-base py-3 rounded-2xl shadow-sm transition btn-press flex items-center justify-center gap-2">
+                        <span>✓</span>
+                        <span id="submit-order-text">確認收券並送單</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- 分頁 2：出餐與三語語音叫號看板 (KDS)          -->
+        <!-- ========================================== -->
+        <section id="view-kds" class="hidden h-full flex flex-col p-3 sm:p-5 overflow-hidden">
+            
+            <!-- 看板頂部工具列 -->
+            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 mb-3.5 shrink-0 bg-white p-3 sm:px-4 rounded-2xl border border-[#E5E0D8] shadow-2xs">
+                <div>
+                    <h2 class="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
+                        <span id="kds-title">👨‍🍳 內部出餐與三語語音叫號看板</span>
+                        <span id="kds-active-count" class="bg-[#D97706] text-white text-xs font-extrabold px-2.5 py-0.5 rounded-full">0 單進行中</span>
+                    </h2>
+                    <p id="kds-subtitle" class="text-[11px] text-slate-500 mt-0.5">點擊「🔊 叫號」播放三段式提示音＋粵語／英語／葡語三語廣播（不遮擋其他訂單），取餐後按完成鍵歸檔</p>
+                </div>
+
+                <!-- 右側控制按鈕組 -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- 語音語言與試音 -->
+                    <div class="flex items-center bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-2.5 py-1.5 gap-1.5">
+                        <span class="text-sm">🔊</span>
+                        <select id="voice-mode-select" onchange="saveVoiceMode()" class="bg-transparent text-xs font-extrabold text-slate-800 focus:outline-none cursor-pointer">
+                            <option value="trilingual">三語連播 (粵 / 英 / 葡)</option>
+                            <option value="zh_en">粵語 + English</option>
+                            <option value="zh">只播廣東話 (Cantonese)</option>
+                            <option value="en">English Only (僅英語)</option>
+                            <option value="pt">Só Português (僅葡語)</option>
+                        </select>
+                        <button onclick="testVoiceAnnouncement()" id="btn-test-voice" class="bg-[#D97706] hover:bg-amber-700 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg transition btn-press">
+                            試音
+                        </button>
+                    </div>
+
+                    <!-- 手動呼叫任意號碼 -->
+                    <div class="flex items-center bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl p-1 gap-1">
+                        <input type="text" id="manual-call-input" maxlength="4" placeholder="#005" class="w-14 bg-white border border-[#E5E0D8] rounded-lg px-1.5 py-1 text-xs font-black text-center text-slate-800 focus:outline-none focus:border-[#D97706]">
+                        <button onclick="triggerManualCall()" id="btn-manual-call" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold px-2.5 py-1 rounded-lg transition btn-press">
+                            📢 呼叫
+                        </button>
+                    </div>
+
+                    <!-- 進行中 / 已取餐 切換 -->
+                    <div class="flex bg-[#FAF8F5] border border-[#E5E0D8] p-1 rounded-xl">
+                        <button onclick="switchKdsFilter('active')" id="kds-btn-active" class="px-3 py-1 rounded-lg text-xs font-extrabold bg-[#D97706] text-white transition">
+                            🔥 製作中 (0)
+                        </button>
+                        <button onclick="switchKdsFilter('completed')" id="kds-btn-completed" class="px-3 py-1 rounded-lg text-xs font-extrabold text-slate-600 hover:text-slate-900 transition">
+                            ✅ 已取餐 (0)
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 訂單卡片網格 (獨立捲動) -->
+            <div class="flex-1 min-h-0 overflow-y-auto pb-4">
+                <div id="kds-orders-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5"></div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- 分頁 3：菜單、分類、折扣、安全與營業統計       -->
+        <!-- ========================================== -->
+        <section id="view-admin" class="hidden h-full overflow-y-auto p-3 sm:p-5 space-y-5 pb-12">
+            
+            <!-- 1. 營業數據統計與報表匯出 -->
+            <div>
+                <div class="flex flex-wrap items-center justify-between gap-2.5 mb-3">
+                    <div>
+                        <h2 id="admin-stats-title" class="text-lg sm:text-xl font-black text-slate-900">📈 26/27 MSY Form 2 "Mexico" 營業統計</h2>
+                        <p class="text-xs text-slate-500 font-medium">收據抬頭：2026-2027 澳門三育中學開放日 · Form 2 攤位 Mexico · 支援 58mm/80mm 熱感應出單機</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="openCustomerQrModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs sm:text-sm px-3.5 py-2 rounded-xl transition btn-press flex items-center gap-1.5">
+                            <span>📱</span>
+                            <span id="btn-admin-qr">客人點餐 QR 設定</span>
+                        </button>
+                        <button onclick="testPrintReceipt()" class="bg-white hover:bg-stone-100 text-slate-800 border border-[#E5E0D8] font-extrabold text-xs sm:text-sm px-3.5 py-2 rounded-xl transition btn-press flex items-center gap-1.5">
+                            <span>🧾</span>
+                            <span id="btn-test-print">測試列印小票</span>
+                        </button>
+                        <button onclick="exportCSV()" class="bg-[#059669] hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm px-4 py-2 rounded-xl shadow-2xs transition btn-press flex items-center gap-1.5">
+                            <span>📥</span>
+                            <span id="btn-export-csv">匯出 Excel (CSV) 報表</span>
+                        </button>
+                        <button onclick="confirmResetData()" id="btn-reset-data-admin" class="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-extrabold text-xs sm:text-sm px-3.5 py-2 rounded-xl transition btn-press flex items-center gap-1.5">
+                            <span>🗑️</span>
+                            <span id="btn-reset-all">重置數據</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="bg-white p-4 rounded-2xl border border-[#E5E0D8] shadow-2xs">
+                        <p id="stat-label-rev" class="text-xs font-bold text-slate-400">實收現金券總面額</p>
+                        <p class="text-2xl sm:text-3xl font-black text-[#D97706] mt-1">$<span id="stat-revenue">0</span></p>
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl border border-[#E5E0D8] shadow-2xs">
+                        <p id="stat-label-orders" class="text-xs font-bold text-slate-400">有效總接單數</p>
+                        <p class="text-2xl sm:text-3xl font-black text-slate-900 mt-1"><span id="stat-total-orders">0</span></p>
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl border border-[#E5E0D8] shadow-2xs">
+                        <p id="stat-label-discount" class="text-xs font-bold text-slate-400">累計優惠折扣總額</p>
+                        <p class="text-2xl sm:text-3xl font-black text-indigo-600 mt-1">-$<span id="stat-total-discount">0</span></p>
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl border border-[#E5E0D8] shadow-2xs">
+                        <p id="stat-label-top" class="text-xs font-bold text-slate-400">🏆 熱銷冠軍品項</p>
+                        <p id="stat-top-item" class="text-sm sm:text-base font-black text-slate-800 mt-1.5 truncate">-</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 管理者專屬安全與登入密碼設定卡片 -->
+            <div id="admin-security-card" class="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E0D8] shadow-2xs">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h3 class="text-base font-black text-slate-900 flex items-center gap-2">
+                            <span>🔐</span>
+                            <span id="admin-sec-title">系統登入密碼與權限管理 (僅管理者可見)</span>
+                        </h3>
+                        <p id="admin-sec-sub" class="text-xs text-slate-500 mt-0.5">可修改管理者 (admin) 與前線同學 (staff) 的登入密碼，防止未經授權人員進入後台</p>
+                    </div>
+                    <button onclick="openChangePasswordModal()" class="bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs px-4 py-2 rounded-xl transition btn-press">
+                        🔑 <span id="btn-change-pass">修改登入密碼</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. 自訂分類 & 折扣優惠對象設定 (雙欄並排) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                
+                <!-- 左欄：自訂餐點分類管理 -->
+                <div class="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E0D8] shadow-2xs">
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <div>
+                            <h3 id="admin-cat-title" class="text-base font-black text-slate-900">🏷️ 自訂餐點分類管理</h3>
+                            <p id="admin-cat-sub" class="text-xs text-slate-500">新增、修改或刪除收銀台的分類標籤</p>
+                        </div>
+                        <button onclick="openCategoryModal()" class="bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs px-3.5 py-2 rounded-xl transition btn-press shrink-0">
+                            + <span id="btn-add-cat">新增分類</span>
+                        </button>
+                    </div>
+                    <div id="admin-category-list" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
+                </div>
+
+                <!-- 右欄：折扣與優惠對象設定 -->
+                <div class="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E0D8] shadow-2xs">
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <div>
+                            <h3 id="admin-disc-title" class="text-base font-black text-slate-900">🎁 折扣與優惠對象設定</h3>
+                            <p id="admin-disc-sub" class="text-xs text-slate-500">設定教職員、學生或自備餐盒等打折／減免規則</p>
+                        </div>
+                        <button onclick="openDiscountModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs px-3.5 py-2 rounded-xl transition btn-press shrink-0">
+                            + <span id="btn-add-disc">新增折扣</span>
+                        </button>
+                    </div>
+                    <div id="admin-discount-list" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
+                </div>
+            </div>
+
+            <!-- 3. 雙語菜單品項管理 -->
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E0D8] shadow-2xs">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h3 id="admin-menu-title" class="text-base sm:text-lg font-black text-slate-900">🌮 雙語攤位菜單管理</h3>
+                        <p id="admin-menu-sub" class="text-xs text-slate-500">可隨時新增中英文餐點、修改價格與分類，或一鍵切換「已售罄」狀態</p>
+                    </div>
+                    <button onclick="openMenuModal()" class="bg-[#D97706] hover:bg-amber-700 text-white font-extrabold text-xs sm:text-sm px-4 py-2 rounded-xl shadow-2xs transition btn-press flex items-center gap-1.5">
+                        <span>➕</span>
+                        <span id="btn-add-menu">新增餐點品項</span>
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-[#E5E0D8] text-xs font-bold text-slate-400">
+                                <th id="th-item-name" class="py-2.5 px-2">餐點名稱 (中 / EN)</th>
+                                <th id="th-item-cat" class="py-2.5 px-2">所屬分類</th>
+                                <th id="th-item-price" class="py-2.5 px-2">現金券面額</th>
+                                <th id="th-item-sales" class="py-2.5 px-2">已售數量</th>
+                                <th id="th-item-status" class="py-2.5 px-2">供應狀態</th>
+                                <th id="th-item-action" class="py-2.5 px-2 text-right">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-menu-list" class="divide-y divide-stone-100 text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- 客人手機掃描 QR Code 專屬視圖 (Customer View) -->
+    <!-- ========================================== -->
+    <div id="customer-portal" class="hidden min-h-screen bg-[#FAF8F5] flex flex-col">
+        <!-- 客人端頂部橫幅 -->
+        <header class="bg-slate-900 text-white px-4 py-3.5 sticky top-0 z-30 shadow-md">
+            <div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="text-2xl">🌮</span>
+                    <div class="min-w-0">
+                        <h1 class="font-black text-sm sm:text-base tracking-tight truncate">26/27 MSY Form 2 "Mexico"</h1>
+                        <p id="cust-header-sub" class="text-[11px] text-amber-300 font-bold">🎟️ 只接受現金券 · Cash Vouchers Only</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button onclick="cycleLanguage()" class="bg-white/15 hover:bg-white/25 text-white font-extrabold text-xs px-2.5 py-1.5 rounded-xl transition">
+                        🌐 <span id="cust-lang-label">中文</span>
+                    </button>
+                    <button id="btn-exit-cust-preview" onclick="exitCustomerPreview()" class="hidden bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs px-2.5 py-1.5 rounded-xl transition">
+                        ↩ 返回 POS
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <div class="max-w-2xl w-full mx-auto px-3.5 py-4 space-y-3.5 flex-1 pb-28">
+            
+            <!-- 客人端自主下單提示橫幅 -->
+            <div id="cust-mode-banner" class="rounded-2xl p-3.5 border border-stone-200 bg-white text-slate-800 flex items-center gap-3"></div>
+
+            <!-- 客人專屬離線點餐 QR Code 憑證卡片（送出後顯示） -->
+            <div id="cust-active-ticket-box" class="hidden bg-emerald-900 text-white rounded-3xl p-5 shadow-lg text-center space-y-2.5">
+                <span id="cust-ticket-badge" class="inline-block bg-emerald-400 text-emerald-950 text-[11px] font-black px-3 py-0.5 rounded-full">✅ 點餐 QR Code 已生成</span>
+                <p id="cust-ticket-instruction" class="text-xs text-emerald-100 font-bold">請將下方 QR Code 出示給收銀台掃描匯入、繳交現金券並領取正式取餐小票！</p>
+                <div class="bg-white text-slate-900 rounded-2xl p-3.5 my-2 flex flex-col items-center justify-center shadow-inner">
+                    <span id="cust-ticket-code-label" class="text-[10px] font-black text-slate-400 block">離線點餐傳單 OFFLINE ORDER QR</span>
+                    <span id="cust-ticket-number" class="text-3xl sm:text-4xl font-black tracking-widest text-[#D97706] mb-2">QR-001</span>
+                    <!-- 離線免網路 QR 碼訂單傳單 -->
+                    <div id="cust-offline-order-qr" class="bg-white p-2 rounded-xl border-2 border-slate-900 inline-block"></div>
+                    <p id="cust-offline-qr-hint" class="text-[11px] font-extrabold text-slate-600 mt-2">📷 100% 免網路離線傳單 · 收銀台一掃即匯入出票</p>
+                    <button onclick="copyGuestOrderCode()" id="btn-copy-guest-code" class="mt-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-extrabold px-3 py-1 rounded-lg transition">
+                        📋 複製點餐短代碼
+                    </button>
+                </div>
+                <p id="cust-ticket-summary" class="text-xs font-bold text-emerald-200"></p>
+            </div>
+
+            <!-- 客人端分類頁籤 -->
+            <div class="flex space-x-1.5 overflow-x-auto no-scrollbar py-1" id="cust-category-tabs"></div>
+
+            <!-- 客人端雙語菜單卡片網格 -->
+            <div id="cust-menu-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+
+        <!-- 客人自主下單模式底部懸浮購物車列 -->
+        <div id="cust-bottom-cart-bar" class="hidden fixed bottom-0 left-0 right-0 bg-white border-t border-[#E5E0D8] px-4 py-3 shadow-2xl z-30">
+            <div class="max-w-2xl mx-auto flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-bold text-slate-500">
+                        <span id="cust-cart-count-label">已選餐點</span>: <span id="cust-cart-qty" class="font-black text-[#D97706]">0</span>
+                    </p>
+                    <p class="text-xl font-black text-slate-900">$<span id="cust-cart-total">0</span> <span id="cust-cart-voucher-tag" class="text-xs font-bold text-amber-700">🎟️ 現金券</span></p>
+                </div>
+                <button onclick="openCustomerCartModal()" class="bg-[#059669] hover:bg-emerald-700 text-white font-black text-sm px-6 py-3 rounded-2xl shadow-md transition btn-press flex items-center gap-2">
+                    <span id="cust-view-cart-btn">生成點餐 QR Code</span>
+                    <span>➔</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 通用彈出視窗 (Modal) & 提示訊息 (Toast) -->
+    <div id="custom-modal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4" onclick="closeModal()">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-[#E5E0D8] max-h-[90vh] overflow-y-auto" id="modal-content" onclick="event.stopPropagation()"></div>
+    </div>
+
+    <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center space-y-1.5 pointer-events-none"></div>
+
+    <!-- ========================================== -->
+    <!-- JavaScript 核心邏輯                        -->
+    <!-- ========================================== -->
+    <script>
+        const STALL_NAME = '26/27 MSY Form 2 "Mexico"';
+
+        // 1. 三語界面字典 (繁中 / English / Português)
+        const I18N = {
+            zh: {
+                headerTitle: '26/27 MSY Form 2 "Mexico"',
+                headerVoucherPill: '🎟️ 只接受現金券',
+                mobileVoucherPill: '🎟️ 僅限現金券',
+                headerScanQr: '掃碼匯入',
+                navPos: '點餐收銀',
+                navKds: '出餐叫號',
+                navAdmin: '菜單與統計',
+                navAdminShort: '管理',
+                langBtn: '中文',
+                autoPrintOnShort: '自動印:開',
+                autoPrintOffShort: '自動印:關',
+                noteHintPrefix: '點擊標籤為',
+                noteHintSuffix: '加備註：',
+                btnManualNote: '+ 手動備註',
+                mobileSelected: '已選',
+                mobileItemsUnit: '件',
+                mobileVoucherUnit: '現金券',
+                mobileCheckoutBtn: '現金券結帳',
+                cartTitle: '當前點餐清單',
+                reprintBtnPrefix: '重印 #',
+                btnClearCart: '清空',
+                btnBackMenu: '返回',
+                emptyCartTitle: '尚未選擇任何餐點',
+                emptyCartSub: '點擊左側餐點卡片即可加入',
+                posDiscountLabel: '🎁 優惠折扣對象：',
+                noDiscountPill: '無折扣 (原價)',
+                lblOrigSubtotal: '小計原價',
+                lblDiscountDeduct: '優惠減免',
+                totalDueLabel: '應收現金券總額',
+                voucherPolicySub: '🎟️ 不設現金找贖 / No Cash Change',
+                btnResetVoucher: '清除',
+                btnVoucherExact: '剛剛好',
+                voucherReceivedLabel: '實收券額 $',
+                voucherDiffLabel: '狀態',
+                submitOrderText: '確認收券並送單',
+                kdsTitle: '👨‍🍳 內部出餐與三語語音叫號看板',
+                kdsSubtitle: '點擊「🔊 叫號」播放三段式提示音＋粵語／英語／葡語三語廣播（不遮擋其他訂單），取餐後按完成鍵歸檔',
+                btnTestVoice: '試音',
+                btnManualCall: '📢 呼叫',
+                kdsTabActive: '🔥 製作中',
+                kdsTabCompleted: '✅ 已取餐',
+                adminStatsTitle: '📈 26/27 MSY Form 2 "Mexico" 營業統計',
+                btnTestPrint: '測試列印小票',
+                btnExportCsv: '匯出 Excel (CSV) 報表',
+                btnResetAll: '重置數據',
+                statLabelRev: '實收現金券總面額',
+                statLabelOrders: '有效總接單數',
+                statLabelDiscount: '累計優惠折扣總額',
+                statLabelTop: '🏆 熱銷冠軍品項',
+                adminCatTitle: '🏷️ 自訂餐點分類管理',
+                adminCatSub: '新增、修改或刪除收銀台的分類標籤',
+                btnAddCat: '新增分類',
+                adminDiscTitle: '🎁 折扣與優惠對象設定',
+                adminDiscSub: '設定教職員、學生或自備餐盒等打折／減免規則',
+                btnAddDisc: '新增折扣',
+                adminMenuTitle: '🌮 雙語攤位菜單管理',
+                adminMenuSub: '可隨時新增中英文餐點、修改價格與分類，或一鍵切換「已售罄」狀態',
+                btnAddMenu: '新增餐點品項',
+                thItemName: '餐點名稱 (中 / EN)',
+                thItemCat: '所屬分類',
+                thItemPrice: '現金券面額',
+                thItemSales: '已售數量',
+                thItemStatus: '供應狀態',
+                thItemAction: '操作',
+                soldOutBadge: '已售罄',
+                inStockBtn: '🟢 供應中',
+                soldOutBtn: '❌ 已售罄 (點擊恢復)',
+                editBtn: '編輯',
+                deleteBtn: '刪除',
+                noSalesYet: '尚無銷售數據',
+                voucherInsufficient: '尚欠 $',
+                voucherExactOk: '剛剛好 ✓',
+                voucherOver: '溢收 $',
+                callBtnDefault: '🔊 叫號 (粵/英/葡)',
+                callBtnActive: '📢 再次叫號',
+                printTicketBtn: '🖨️ 印小票',
+                readyBadge: '📢 已叫號',
+                preparingBadge: '🔥 製作中',
+                completeBtn: '✓ 完成取餐',
+                cancelBtn: '取消',
+                undoBtn: '↩ 撤銷回進行中',
+                orderSuccessTitle: '收券成功！請將小票交給顧客憑碼取餐',
+                pickupNumberLabel: '取餐號碼 PICKUP CODE',
+                printReceiptModalBtn: '🖨️ 列印取餐小票',
+                continueOrderBtn: '繼續下一筆點餐',
+                catAll: '全部',
+                elapsedJustNow: '剛剛下單',
+                elapsedMins: '分鐘',
+                custHeaderSub: '🎟️ 只接受現金券 · Cash Vouchers Only',
+                custBackPos: '↩ 返回 POS',
+                custSelfOrderOpenTitle: '離線自助選餐模式（免網路即可生成點餐碼）',
+                custSelfOrderOpenDesc: '直接在下方點選餐點並生成「點餐 QR Code」，再到收銀台給工作人員一掃匯入、繳交現金券及領取正式取餐小票！',
+                custInStockTag: '供應中',
+                custCartCountLabel: '已選餐點',
+                custCartVoucherTag: '🎟️ 現金券',
+                custViewCartBtn: '生成點餐 QR Code',
+                custModalTitle: '🧾 確認您的點餐清單',
+                custModalDesc: '按下確認後將立即在手機生成「點餐 QR Code」，請出示給收銀台掃描匯入、繳交現金券並領取正式取餐小票！',
+                custModalTotalLabel: '原價現金券小計：',
+                custModalBackBtn: '返回修改',
+                custModalSubmitBtn: '立即生成點餐 QR Code',
+                custTicketBadge: '✅ 點餐 QR Code 已生成',
+                custTicketInstruction: '請將下方 QR Code 出示給收銀台掃描匯入、繳交現金券並領取正式取餐小票！',
+                custTicketCodeLabel: '離線點餐傳單 OFFLINE ORDER QR',
+                custOfflineQrHint: '📷 100% 免網路離線傳單 · 收銀台一掃即匯入出票',
+                custCopyCodeBtn: '📋 複製點餐短代碼',
+                custTicketSummaryFmt: '原價小計：${total} · 共 {qty} 件餐點'
+            },
+            en: {
+                headerTitle: '26/27 MSY Form 2 "Mexico"',
+                headerVoucherPill: '🎟️ Cash Vouchers Only',
+                mobileVoucherPill: '🎟️ Vouchers Only',
+                headerScanQr: 'Scan Order QR',
+                navPos: 'POS',
+                navKds: 'Kitchen',
+                navAdmin: 'Menu & Stats',
+                navAdminShort: 'Admin',
+                langBtn: 'EN',
+                autoPrintOnShort: 'Auto:ON',
+                autoPrintOffShort: 'Auto:OFF',
+                noteHintPrefix: 'Add note to',
+                noteHintSuffix: ':',
+                btnManualNote: '+ Note',
+                mobileSelected: 'Selected',
+                mobileItemsUnit: 'items',
+                mobileVoucherUnit: 'Vouchers',
+                mobileCheckoutBtn: 'Checkout',
+                cartTitle: 'Current Order',
+                reprintBtnPrefix: 'Reprint #',
+                btnClearCart: 'Clear',
+                btnBackMenu: 'Menu',
+                emptyCartTitle: 'Cart is Empty',
+                emptyCartSub: 'Tap any item on the left to add',
+                posDiscountLabel: '🎁 Discount Target:',
+                noDiscountPill: 'No Discount',
+                lblOrigSubtotal: 'Subtotal',
+                lblDiscountDeduct: 'Discount',
+                totalDueLabel: 'Net Vouchers Due',
+                voucherPolicySub: '🎟️ No Cash Change / 不設現金找贖',
+                btnResetVoucher: 'Clear',
+                btnVoucherExact: 'Exact',
+                voucherReceivedLabel: 'Received $',
+                voucherDiffLabel: 'Status',
+                submitOrderText: 'Confirm & Send Order',
+                kdsTitle: '👨‍🍳 Internal Kitchen & Trilingual Voice Call',
+                kdsSubtitle: 'Tap "🔊 Call" for 3-tone chime + Cantonese/English/Portuguese pickup announcement',
+                btnTestVoice: 'Test Audio',
+                btnManualCall: '📢 Call',
+                kdsTabActive: '🔥 Active',
+                kdsTabCompleted: '✅ Picked Up',
+                adminStatsTitle: '📈 26/27 MSY Form 2 "Mexico" Sales Stats',
+                btnTestPrint: 'Test Print Receipt',
+                btnExportCsv: 'Export Excel (CSV)',
+                btnResetAll: 'Reset Data',
+                statLabelRev: 'Net Vouchers Collected',
+                statLabelOrders: 'Valid Orders',
+                statLabelDiscount: 'Total Discounts Given',
+                statLabelTop: '🏆 Best Selling Item',
+                adminCatTitle: '🏷️ Custom Categories Manager',
+                adminCatSub: 'Add, edit, or delete food category tabs on POS',
+                btnAddCat: 'Add Category',
+                adminDiscTitle: '🎁 Discounts & Target Audience',
+                adminDiscSub: 'Configure % off or fixed $ discounts for teachers, students, BYO box, etc.',
+                btnAddDisc: 'Add Discount',
+                adminMenuTitle: '🌮 Bilingual Menu Manager',
+                adminMenuSub: 'Add bilingual items, update prices/categories, or toggle Sold Out status',
+                btnAddMenu: 'Add New Item',
+                thItemName: 'Item Name (ZH / EN)',
+                thItemCat: 'Category',
+                thItemPrice: 'Voucher Price',
+                thItemSales: 'Sold Qty',
+                thItemStatus: 'Status',
+                thItemAction: 'Actions',
+                soldOutBadge: 'Sold Out',
+                inStockBtn: '🟢 Available',
+                soldOutBtn: '❌ Sold Out (Tap to restore)',
+                editBtn: 'Edit',
+                deleteBtn: 'Del',
+                noSalesYet: 'No sales data yet',
+                voucherInsufficient: 'Short $',
+                voucherExactOk: 'Exact ✓',
+                voucherOver: 'Excess $',
+                callBtnDefault: '🔊 Call (Yue/EN/PT)',
+                callBtnActive: '📢 Call Again',
+                printTicketBtn: '🖨️ Ticket',
+                readyBadge: '📢 Called',
+                preparingBadge: '🔥 Preparing',
+                completeBtn: '✓ Complete',
+                cancelBtn: 'Cancel',
+                undoBtn: '↩ Move back',
+                orderSuccessTitle: 'Order Confirmed! Give Receipt to Customer:',
+                pickupNumberLabel: 'PICKUP CODE 取餐碼',
+                printReceiptModalBtn: '🖨️ Print Receipt Ticket',
+                continueOrderBtn: 'Next Customer Order',
+                catAll: 'All',
+                elapsedJustNow: 'Just now',
+                elapsedMins: 'm wait',
+                custHeaderSub: '🎟️ Cash Vouchers Only · No Cash Change',
+                custBackPos: '↩ Back to POS',
+                custSelfOrderOpenTitle: 'Offline Self-Order Menu (No Internet Sync Needed)',
+                custSelfOrderOpenDesc: 'Select your items below to generate an Order QR Code, then show it at the cashier to scan, pay vouchers & get your official receipt!',
+                custInStockTag: 'Available',
+                custCartCountLabel: 'Selected Items',
+                custCartVoucherTag: '🎟️ Vouchers',
+                custViewCartBtn: 'Generate Order QR',
+                custModalTitle: '🧾 Review Your Order',
+                custModalDesc: 'Confirm to generate an offline Order QR Code on your screen. Show it to the cashier to scan, apply discounts, pay vouchers & print your receipt!',
+                custModalTotalLabel: 'Subtotal (Vouchers):',
+                custModalBackBtn: 'Edit Order',
+                custModalSubmitBtn: 'Generate Order QR Code',
+                custTicketBadge: '✅ Order QR Code Ready',
+                custTicketInstruction: 'Show this QR Code to the cashier to scan, pay with cash vouchers & get your pickup receipt!',
+                custTicketCodeLabel: 'OFFLINE ORDER PASS',
+                custOfflineQrHint: '📷 100% Offline Order QR · Instant Cashier Scan',
+                custCopyCodeBtn: '📋 Copy Order Code',
+                custTicketSummaryFmt: 'Subtotal: ${total} · {qty} item(s)'
+            },
+            pt: {
+                headerTitle: '26/27 MSY Form 2 "Mexico"',
+                headerVoucherPill: '🎟️ Apenas Senhas',
+                mobileVoucherPill: '🎟️ Apenas Senhas',
+                headerScanQr: 'Ler QR Pedido',
+                navPos: 'Caixa',
+                navKds: 'Cozinha',
+                navAdmin: 'Menu e Dados',
+                navAdminShort: 'Admin',
+                langBtn: 'PT',
+                autoPrintOnShort: 'Auto:ON',
+                autoPrintOffShort: 'Auto:OFF',
+                noteHintPrefix: 'Nota para',
+                noteHintSuffix: ':',
+                btnManualNote: '+ Nota',
+                mobileSelected: 'Itens',
+                mobileItemsUnit: 'un.',
+                mobileVoucherUnit: 'Senhas',
+                mobileCheckoutBtn: 'Pagar',
+                cartTitle: 'Pedido Atual',
+                reprintBtnPrefix: 'Reimprimir #',
+                btnClearCart: 'Limpar',
+                btnBackMenu: 'Menu',
+                emptyCartTitle: 'Carrinho Vazio',
+                emptyCartSub: 'Toque num item à esquerda',
+                posDiscountLabel: '🎁 Desconto:',
+                noDiscountPill: 'Sem Desconto',
+                lblOrigSubtotal: 'Subtotal',
+                lblDiscountDeduct: 'Desconto',
+                totalDueLabel: 'Total em Senhas',
+                voucherPolicySub: '🎟️ Sem Troco em Dinheiro / No Change',
+                btnResetVoucher: 'Limpar',
+                btnVoucherExact: 'Exato',
+                voucherReceivedLabel: 'Recebido $',
+                voucherDiffLabel: 'Estado',
+                submitOrderText: 'Confirmar Pedido',
+                kdsTitle: '👨‍🍳 Cozinha e Chamada Trilíngue',
+                kdsSubtitle: 'Toque em "🔊 Chamar" para aviso sonoro + voz em Cantonês, Inglês e Português',
+                btnTestVoice: 'Testar Voz',
+                btnManualCall: '📢 Chamar',
+                kdsTabActive: '🔥 Em Preparo',
+                kdsTabCompleted: '✅ Entregues',
+                adminStatsTitle: '📈 Estatísticas 26/27 MSY Form 2 "Mexico"',
+                btnTestPrint: 'Testar Talão',
+                btnExportCsv: 'Exportar Excel (CSV)',
+                btnResetAll: 'Repor Dados',
+                statLabelRev: 'Total Senhas Recebidas',
+                statLabelOrders: 'Pedidos Válidos',
+                statLabelDiscount: 'Total Descontos',
+                statLabelTop: '🏆 Mais Vendido',
+                adminCatTitle: '🏷️ Gerir Categorias',
+                adminCatSub: 'Adicionar, editar ou remover categorias',
+                btnAddCat: 'Nova Categoria',
+                adminDiscTitle: '🎁 Regras de Desconto',
+                adminDiscSub: 'Configurar descontos para professores, alunos, etc.',
+                btnAddDisc: 'Novo Desconto',
+                adminMenuTitle: '🌮 Gerir Menu Bilíngue',
+                adminMenuSub: 'Adicionar pratos, alterar preços ou marcar Esgotado',
+                btnAddMenu: 'Novo Prato',
+                thItemName: 'Nome do Prato',
+                thItemCat: 'Categoria',
+                thItemPrice: 'Preço (Senha)',
+                thItemSales: 'Vendidos',
+                thItemStatus: 'Estado',
+                thItemAction: 'Ações',
+                soldOutBadge: 'Esgotado',
+                inStockBtn: '🟢 Disponível',
+                soldOutBtn: '❌ Esgotado',
+                editBtn: 'Editar',
+                deleteBtn: 'Apagar',
+                noSalesYet: 'Sem vendas ainda',
+                voucherInsufficient: 'Falta $',
+                voucherExactOk: 'Exato ✓',
+                voucherOver: 'Excesso $',
+                callBtnDefault: '🔊 Chamar (Yue/EN/PT)',
+                callBtnActive: '📢 Chamar Novamente',
+                printTicketBtn: '🖨️ Talão',
+                readyBadge: '📢 Chamado',
+                preparingBadge: '🔥 A Preparar',
+                completeBtn: '✓ Entregue',
+                cancelBtn: 'Cancelar',
+                undoBtn: '↩ Reabrir',
+                orderSuccessTitle: 'Pedido Confirmado! Entregue o talão ao cliente:',
+                pickupNumberLabel: 'SENHA DE RECOLHA',
+                printReceiptModalBtn: '🖨️ Imprimir Talão',
+                continueOrderBtn: 'Próximo Pedido',
+                catAll: 'Todos',
+                elapsedJustNow: 'Agora',
+                elapsedMins: 'min',
+                custHeaderSub: '🎟️ Apenas Senhas · Sem Troco em Dinheiro',
+                custBackPos: '↩ Voltar ao POS',
+                custSelfOrderOpenTitle: 'Menu Offline de Autoatendimento',
+                custSelfOrderOpenDesc: 'Escolha os pratos abaixo para gerar um QR Code do pedido e apresente-o no caixa para leitura, pagamento e emissão do talão!',
+                custInStockTag: 'Disponível',
+                custCartCountLabel: 'Itens Selecionados',
+                custCartVoucherTag: '🎟️ Senhas',
+                custViewCartBtn: 'Gerar QR do Pedido',
+                custModalTitle: '🧾 Confirmar o Seu Pedido',
+                custModalDesc: 'Confirme para gerar o QR Code offline no ecrã. Mostre no caixa para leitura, pagamento em senhas e emissão do talão oficial!',
+                custModalTotalLabel: 'Subtotal em Senhas:',
+                custModalBackBtn: 'Voltar e Editar',
+                custModalSubmitBtn: 'Gerar QR Code',
+                custTicketBadge: '✅ QR Code Gerado',
+                custTicketInstruction: 'Apresente este QR Code no caixa para leitura, pagamento em senhas e emissão do talão!',
+                custTicketCodeLabel: 'SENHA QR OFFLINE',
+                custOfflineQrHint: '📷 QR Offline · Leitura Instantânea no Caixa',
+                custCopyCodeBtn: '📋 Copiar Código',
+                custTicketSummaryFmt: 'Subtotal: ${total} · {qty} item(ns)'
+            }
+        };
+
+        // 2. 墨西哥攤位主題預設分類、折扣與雙語菜單
+        const DEFAULT_CATEGORIES = [
+            { id: 'mex_main', nameZh: '墨西哥主食', nameEn: 'Mexican Mains', emoji: '🌮' },
+            { id: 'mex_snack', nameZh: '香脆小食', nameEn: 'Snacks & Sides', emoji: '🧀' },
+            { id: 'mex_drink', nameZh: '特調飲品', nameEn: 'Drinks', emoji: '🍹' }
+        ];
+
+        const DEFAULT_DISCOUNTS = [
+            { id: 'd_staff', nameZh: '教職員 8折', nameEn: 'Staff 20% Off', targetZh: '教職員', targetEn: 'Staff/Teachers', type: 'percent', value: 20 },
+            { id: 'd_student', nameZh: '學生優惠 9折', nameEn: 'Student 10% Off', targetZh: '本校學生', targetEn: 'Students', type: 'percent', value: 10 },
+            { id: 'd_byo', nameZh: '自備餐盒 -$5', nameEn: 'BYO Box -$5', targetZh: '環保自備餐盒', targetEn: 'BYO Container', type: 'fixed', value: 5 }
+        ];
+
+        const DEFAULT_MENU = [
+            { id: 'm1', nameZh: '墨西哥牛肉塔可', nameEn: 'Beef Taco', price: 25, categoryKey: 'mex_main', emoji: '🌮', soldOut: false },
+            { id: 'm2', nameZh: '芝士玉米片', nameEn: 'Cheese Nachos', price: 20, categoryKey: 'mex_snack', emoji: '🧀', soldOut: false },
+            { id: 'm3', nameZh: '墨西哥雞肉捲餅', nameEn: 'Chicken Burrito', price: 30, categoryKey: 'mex_main', emoji: '🌯', soldOut: false },
+            { id: 'm4', nameZh: '墨西哥芝士餡餅', nameEn: 'Cheese Quesadilla', price: 25, categoryKey: 'mex_main', emoji: '🫓', soldOut: false },
+            { id: 'm5', nameZh: '肉桂吉拿棒', nameEn: 'Cinnamon Churros', price: 15, categoryKey: 'mex_snack', emoji: '🥖', soldOut: false },
+            { id: 'm6', nameZh: '墨西哥米漿特飲', nameEn: 'Horchata Drink', price: 15, categoryKey: 'mex_drink', emoji: '🥛', soldOut: false },
+            { id: 'm7', nameZh: '墨西哥果味汽水', nameEn: 'Jarritos Soda', price: 15, categoryKey: 'mex_drink', emoji: '🍹', soldOut: false },
+            { id: 'm8', nameZh: '【Mexico 套餐】塔可+特飲', nameEn: '[Combo] Taco + Drink', price: 35, categoryKey: 'mex_main', emoji: '🇲🇽', soldOut: false }
+        ];
+
+        const QUICK_TAGS = [
+            { zh: '少辣', en: 'Less Spicy' },
+            { zh: '走芫荽', en: 'No Coriander' },
+            { zh: '加芝士', en: 'Extra Cheese' },
+            { zh: '少冰', en: 'Less Ice' },
+            { zh: '走甜', en: 'No Sugar' }
+        ];
+
+        // 預設登入帳號密碼
+        const DEFAULT_AUTH = {
+            adminUser: 'admin',
+            adminPass: 'mexico2026',
+            staffUser: 'staff',
+            staffPass: '2026'
+        };
+
+        // 應用程式核心狀態
+        let state = {
+            lang: 'zh',
+            voiceMode: 'trilingual',
+            autoPrint: true,
+            categories: [],
+            discounts: [],
+            menu: [],
+            cart: [],
+            selectedDiscountId: null,
+            orders: [],
+            orderCounter: 1,
+            currentCategory: 'all',
+            selectedCartUid: null,
+            kdsFilter: 'active',
+            activeQrOrderId: null,
+            activeQrOrderNum: null,
+            auth: { ...DEFAULT_AUTH },
+            currentUserRole: null,
+            qrOrderEnabled: true,
+            isCustomerPortal: false,
+            customerCategory: 'all',
+            customerCart: [],
+            customerLastTicket: null
+        };
+
+        let wakeLockSentinel = null;
+
+        // ==========================================
+        // 螢幕恆亮防休眠保護 (Screen Wake Lock)
+        // ==========================================
+        async function requestScreenWakeLock() {
+            try {
+                if ('wakeLock' in navigator && !wakeLockSentinel) {
+                    wakeLockSentinel = await navigator.wakeLock.request('screen');
+                    wakeLockSentinel.addEventListener('release', () => {
+                        wakeLockSentinel = null;
+                    });
+                }
+            } catch (e) {}
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                if (state.currentUserRole) requestScreenWakeLock();
+            }
+        });
+
+        // ==========================================
+        // 3. 初始化、本地儲存與權限驗證
+        // ==========================================
+        function t(key) {
+            const dict = I18N[state.lang] || I18N.zh;
+            return dict[key] || I18N.zh[key] || key;
+        }
+
+        function getItemName(item) {
+            if (!item) return '';
+            if (state.lang === 'zh') return item.nameZh || item.nameEn || '';
+            return item.nameEn || item.nameZh || '';
+        }
+
+        function getCategoryDisplay(cat) {
+            if (!cat) return '';
+            const name = state.lang === 'zh' ? (cat.nameZh || cat.nameEn) : (cat.nameEn || cat.nameZh);
+            return `${cat.emoji || '🍽️'} ${name}`;
+        }
+
+        function getCategoryLabelById(catId) {
+            const cat = state.categories.find(c => c.id === catId);
+            return cat ? getCategoryDisplay(cat) : catId;
+        }
+
+        function getDiscountName(d) {
+            if (!d) return '';
+            return state.lang === 'zh' ? (d.nameZh || d.nameEn) : (d.nameEn || d.nameZh);
+        }
+
+        function getDiscountTarget(d) {
+            if (!d) return '';
+            return state.lang === 'zh' ? (d.targetZh || d.targetEn) : (d.targetEn || d.targetZh);
+        }
+
+        function initApp() {
+            loadData();
+            if (typeof lucide !== 'undefined') {
+                lucide.createIcons();
+            }
+
+            const params = new URLSearchParams(window.location.search);
+            const mode = params.get('mode');
+            const isGuestParam = params.get('guest') === '1';
+
+            if (mode === 'customer' || mode === 'guest' || isGuestParam) {
+                const encodedMenu = params.get('menu');
+                if (encodedMenu) {
+                    applyEncodedMenuSnapshot(encodedMenu);
+                }
+                enterCustomerPortal(false);
+                return;
+            }
+
+            updateAuthGateUI();
+            applyLanguage();
+            updateNextOrderNumDisplay();
+            updatePendingBadge();
+
+            const voiceSel = document.getElementById('voice-mode-select');
+            if (voiceSel && state.voiceMode) {
+                voiceSel.value = state.voiceMode;
+            }
+        }
+
+        function loadData() {
+            try {
+                const raw = localStorage.getItem('msy2627_mexico_pos_v2');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    state.categories = Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : [...DEFAULT_CATEGORIES];
+                    state.discounts = Array.isArray(parsed.discounts) ? parsed.discounts : [...DEFAULT_DISCOUNTS];
+                    state.menu = Array.isArray(parsed.menu) && parsed.menu.length ? parsed.menu : [...DEFAULT_MENU];
+                    state.orders = Array.isArray(parsed.orders) ? parsed.orders : [];
+                    state.orderCounter = parsed.orderCounter || 1;
+                    state.lang = parsed.lang || 'zh';
+                    state.voiceMode = parsed.voiceMode || 'trilingual';
+                    if (typeof parsed.autoPrint === 'boolean') state.autoPrint = parsed.autoPrint;
+                    if (parsed.auth) state.auth = { ...DEFAULT_AUTH, ...parsed.auth };
+                } else {
+                    state.categories = [...DEFAULT_CATEGORIES];
+                    state.discounts = [...DEFAULT_DISCOUNTS];
+                    state.menu = [...DEFAULT_MENU];
+                }
+
+                const savedRole = sessionStorage.getItem('msy2627_logged_role');
+                if (savedRole === 'admin' || savedRole === 'staff') {
+                    state.currentUserRole = savedRole;
+                }
+            } catch (e) {
+                state.categories = [...DEFAULT_CATEGORIES];
+                state.discounts = [...DEFAULT_DISCOUNTS];
+                state.menu = [...DEFAULT_MENU];
+            }
+        }
+
+        function saveData() {
+            try {
+                const payload = {
+                    categories: state.categories,
+                    discounts: state.discounts,
+                    menu: state.menu,
+                    orders: state.orders,
+                    orderCounter: state.orderCounter,
+                    lang: state.lang,
+                    voiceMode: state.voiceMode,
+                    autoPrint: state.autoPrint,
+                    auth: state.auth
+                };
+                localStorage.setItem('msy2627_mexico_pos_v2', JSON.stringify(payload));
+            } catch (e) {}
+        }
+
+        function handleLoginSubmit(event) {
+            event.preventDefault();
+            const user = (document.getElementById('login-username').value || '').trim();
+            const pass = (document.getElementById('login-password').value || '').trim();
+            const errEl = document.getElementById('login-error-msg');
+
+            if (user === state.auth.adminUser && pass === state.auth.adminPass) {
+                state.currentUserRole = 'admin';
+                sessionStorage.setItem('msy2627_logged_role', 'admin');
+                errEl.classList.add('hidden');
+                updateAuthGateUI();
+                showToast('👑 已以管理者身分登入系統', 'success');
+            } else if (user === state.auth.staffUser && pass === state.auth.staffPass) {
+                state.currentUserRole = 'staff';
+                sessionStorage.setItem('msy2627_logged_role', 'staff');
+                errEl.classList.add('hidden');
+                updateAuthGateUI();
+                showToast('🧑‍🍳 已以前線工作人員身分登入', 'success');
+            } else {
+                errEl.classList.remove('hidden');
+            }
+        }
+
+        function logoutSystem() {
+            state.currentUserRole = null;
+            sessionStorage.removeItem('msy2627_logged_role');
+            document.getElementById('login-username').value = '';
+            document.getElementById('login-password').value = '';
+            document.getElementById('login-error-msg').classList.add('hidden');
+            updateAuthGateUI();
+        }
+
+        function updateAuthGateUI() {
+            const gate = document.getElementById('login-gate');
+            const badge = document.getElementById('role-badge');
+            const secCard = document.getElementById('admin-security-card');
+            const resetBtn = document.getElementById('btn-reset-data-admin');
+
+            if (!state.currentUserRole) {
+                gate.classList.remove('hidden');
+                gate.classList.add('flex');
+                return;
+            }
+
+            requestScreenWakeLock();
+            gate.classList.add('hidden');
+            gate.classList.remove('flex');
+
+            if (state.currentUserRole === 'admin') {
+                if (badge) {
+                    badge.textContent = '👑 Admin';
+                    badge.className = 'inline-flex items-center text-[10px] font-black px-1.5 py-0.2 rounded bg-amber-100 text-amber-900';
+                }
+                if (secCard) secCard.classList.remove('hidden');
+                if (resetBtn) resetBtn.classList.remove('hidden');
+            } else {
+                if (badge) {
+                    badge.textContent = '🧑‍🍳 Staff';
+                    badge.className = 'inline-flex items-center text-[10px] font-black px-1.5 py-0.2 rounded bg-slate-100 text-slate-700';
+                }
+                if (secCard) secCard.classList.add('hidden');
+                if (resetBtn) resetBtn.classList.add('hidden');
+            }
+        }
+
+        function openChangePasswordModal() {
+            if (state.currentUserRole !== 'admin') return;
+            const modal = document.getElementById('custom-modal');
+            const content = document.getElementById('modal-content');
+            content.innerHTML = `
+                <h3 class="text-base font-black text-slate-900 mb-3">🔑 修改系統登入密碼</h3>
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">管理者 (${state.auth.adminUser}) 新密碼</label>
+                        <input type="text" id="new-admin-pass" value="${state.auth.adminPass}" class="w-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">前線員工 (${state.auth.staffUser}) 新密碼</label>
+                        <input type="text" id="new-staff-pass" value="${state.auth.staffPass}" class="w-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2 text-sm font-bold">
+                    </div>
+                    <div class="flex gap-2 pt-2">
+                        <button onclick="closeModal()" class="flex-1 bg-stone-200 text-slate-700 font-extrabold py-2.5 rounded-xl text-xs">取消</button>
+                        <button onclick="saveNewPasswords()" class="flex-1 bg-slate-900 text-white font-extrabold py-2.5 rounded-xl text-xs">儲存密碼</button>
+                    </div>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function saveNewPasswords() {
+            const aPass = document.getElementById('new-admin-pass').value.trim();
+            const sPass = document.getElementById('new-staff-pass').value.trim();
+            if (!aPass || !sPass) {
+                showToast('密碼不可為空白', 'error');
+                return;
+            }
+            state.auth.adminPass = aPass;
+            state.auth.staffPass = sPass;
+            saveData();
+            closeModal();
+            showToast('🔐 系統登入密碼已更新！', 'success');
+        }
+
+        function cycleLanguage() {
+            const order = ['zh', 'en', 'pt'];
+            const nextIdx = (order.indexOf(state.lang) + 1) % order.length;
+            state.lang = order[nextIdx];
+            saveData();
+            applyLanguage();
+        }
+
+        function applyLanguage() {
+            const map = {
+                'header-title': 'headerTitle',
+                'header-voucher-pill': 'headerVoucherPill',
+                'mobile-voucher-pill': 'mobileVoucherPill',
+                'header-scan-qr-text': 'headerScanQr',
+                'nav-pos-text': 'navPos',
+                'nav-kds-text': 'navKds',
+                'nav-admin-text': 'navAdmin',
+                'nav-admin-short': 'navAdminShort',
+                'lang-btn-label': 'langBtn',
+                'cust-lang-label': 'langBtn',
+                'note-hint-prefix': 'noteHintPrefix',
+                'note-hint-suffix': 'noteHintSuffix',
+                'btn-manual-note': 'btnManualNote',
+                'mobile-selected-label': 'mobileSelected',
+                'mobile-items-unit': 'mobileItemsUnit',
+                'mobile-voucher-unit': 'mobileVoucherUnit',
+                'mobile-checkout-btn': 'mobileCheckoutBtn',
+                'cart-title': 'cartTitle',
+                'btn-clear-cart': 'btnClearCart',
+                'btn-back-menu': 'btnBackMenu',
+                'empty-cart-title': 'emptyCartTitle',
+                'empty-cart-sub': 'emptyCartSub',
+                'pos-discount-label': 'posDiscountLabel',
+                'lbl-orig-subtotal': 'lblOrigSubtotal',
+                'lbl-discount-deduct': 'lblDiscountDeduct',
+                'total-due-label': 'totalDueLabel',
+                'voucher-policy-sub': 'voucherPolicySub',
+                'btn-reset-voucher': 'btnResetVoucher',
+                'btn-voucher-exact': 'btnVoucherExact',
+                'voucher-received-label': 'voucherReceivedLabel',
+                'voucher-diff-label': 'voucherDiffLabel',
+                'submit-order-text': 'submitOrderText',
+                'kds-title': 'kdsTitle',
+                'kds-subtitle': 'kdsSubtitle',
+                'btn-test-voice': 'btnTestVoice',
+                'btn-manual-call': 'btnManualCall',
+                'admin-stats-title': 'adminStatsTitle',
+                'btn-test-print': 'btnTestPrint',
+                'btn-export-csv': 'btnExportCsv',
+                'btn-reset-all': 'btnResetAll',
+                'stat-label-rev': 'statLabelRev',
+                'stat-label-orders': 'statLabelOrders',
+                'stat-label-discount': 'statLabelDiscount',
+                'stat-label-top': 'statLabelTop',
+                'admin-cat-title': 'adminCatTitle',
+                'admin-cat-sub': 'adminCatSub',
+                'btn-add-cat': 'btnAddCat',
+                'admin-disc-title': 'adminDiscTitle',
+                'admin-disc-sub': 'adminDiscSub',
+                'btn-add-disc': 'btnAddDisc',
+                'admin-menu-title': 'adminMenuTitle',
+                'admin-menu-sub': 'adminMenuSub',
+                'btn-add-menu': 'btnAddMenu',
+                'th-item-name': 'thItemName',
+                'th-item-cat': 'thItemCat',
+                'th-item-price': 'thItemPrice',
+                'th-item-sales': 'thItemSales',
+                'th-item-status': 'thItemStatus',
+                'th-item-action': 'thItemAction',
+                'cust-header-sub': 'custHeaderSub',
+                'btn-exit-cust-preview': 'custBackPos',
+                'cust-cart-count-label': 'custCartCountLabel',
+                'cust-cart-voucher-tag': 'custCartVoucherTag',
+                'cust-view-cart-btn': 'custViewCartBtn',
+                'cust-ticket-badge': 'custTicketBadge',
+                'cust-ticket-instruction': 'custTicketInstruction',
+                'cust-ticket-code-label': 'custTicketCodeLabel',
+                'cust-offline-qr-hint': 'custOfflineQrHint',
+                'btn-copy-guest-code': 'custCopyCodeBtn'
+            };
+
+            for (const [elId, key] of Object.entries(map)) {
+                const el = document.getElementById(elId);
+                if (el) el.textContent = t(key);
+            }
+
+            updateAutoPrintButtonUI();
+            renderCategoryTabs();
+            renderQuickTags();
+            renderMenuGrid();
+            renderPosDiscountPills();
+            renderCart();
+            renderKDS();
+            renderAdmin();
+            if (state.isCustomerPortal) {
+                renderCustomerPortal();
+            }
+        }
+
+        // ==========================================
+        // 3.3 分頁切換 & 自動印單開關
+        // ==========================================
+        function switchTab(tabName) {
+            ['pos', 'kds', 'admin'].forEach(name => {
+                const view = document.getElementById(`view-${name}`);
+                const btn = document.getElementById(`tab-${name}`);
+                if (name === tabName) {
+                    view.classList.remove('hidden');
+                    btn.className = 'px-2.5 sm:px-3.5 py-1.5 rounded-lg font-extrabold text-xs transition-all flex items-center gap-1 bg-[#D97706] text-white shadow-2xs';
+                } else {
+                    view.classList.add('hidden');
+                    btn.className = 'relative px-2.5 sm:px-3.5 py-1.5 rounded-lg font-extrabold text-xs transition-all flex items-center gap-1 text-slate-600 hover:text-slate-900';
+                }
+            });
+
+            if (tabName === 'kds') renderKDS();
+            if (tabName === 'admin') renderAdmin();
+        }
+
+        function toggleAutoPrint() {
+            state.autoPrint = !state.autoPrint;
+            saveData();
+            updateAutoPrintButtonUI();
+            showToast(state.autoPrint ? '🖨️ 已開啟送單自動列印小票' : '🖨️ 已關閉自動列印小票', 'info');
+        }
+
+        function updateAutoPrintButtonUI() {
+            const btn = document.getElementById('btn-auto-print-header');
+            const lbl = document.getElementById('header-autoprint-text');
+            if (!btn || !lbl) return;
+            if (state.autoPrint) {
+                btn.className = 'bg-emerald-50 hover:bg-emerald-100 text-[#059669] border border-emerald-200 font-bold text-xs px-2 sm:px-2.5 py-1.5 rounded-xl transition btn-press flex items-center gap-1';
+                lbl.textContent = t('autoPrintOnShort');
+            } else {
+                btn.className = 'bg-[#FAF8F5] hover:bg-stone-200/70 text-slate-500 border border-[#E5E0D8] font-bold text-xs px-2 sm:px-2.5 py-1.5 rounded-xl transition btn-press flex items-center gap-1';
+                lbl.textContent = t('autoPrintOffShort');
+            }
+        }
+
+        // ==========================================
+        // 4. 點餐收銀台 (POS) 邏輯
+        // ==========================================
+        function renderCategoryTabs() {
+            const container = document.getElementById('category-filters');
+            if (!container) return;
+            const allCats = [{ id: 'all', nameZh: '全部', nameEn: 'All', emoji: '🍽️' }, ...state.categories];
+            container.innerHTML = allCats.map(cat => {
+                const active = state.currentCategory === cat.id;
+                const label = cat.id === 'all' ? `🍽️ ${t('catAll')}` : getCategoryDisplay(cat);
+                return `
+                    <button onclick="selectCategory('${cat.id}')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition btn-press ${active ? 'bg-slate-900 text-white shadow-2xs' : 'bg-white text-slate-700 border border-[#E5E0D8] hover:bg-stone-100'}">
+                        ${label}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectCategory(catId) {
+            state.currentCategory = catId;
+            renderCategoryTabs();
+            renderMenuGrid();
+        }
+
+        function renderQuickTags() {
+            const container = document.getElementById('quick-tags');
+            if (!container) return;
+            container.innerHTML = QUICK_TAGS.map(tag => {
+                const label = state.lang === 'zh' ? tag.zh : tag.en;
+                return `
+                    <button onclick="addTagToSelected('${label}')" class="bg-[#FAF8F5] hover:bg-amber-100 text-slate-700 border border-[#E5E0D8] text-[11px] font-bold px-2.5 py-1 rounded-lg transition btn-press">
+                        + ${label}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function renderMenuGrid() {
+            const grid = document.getElementById('menu-grid');
+            if (!grid) return;
+            const filtered = state.currentCategory === 'all'
+                ? state.menu
+                : state.menu.filter(m => m.categoryKey === state.currentCategory);
+
+            grid.innerHTML = filtered.map(item => {
+                const primaryName = getItemName(item);
+                const secondaryName = state.lang === 'zh' ? (item.nameEn || '') : (item.nameZh || '');
+                const isSoldOut = item.soldOut;
+                return `
+                    <button onclick="${isSoldOut ? '' : `addToCart('${item.id}')`}" ${isSoldOut ? 'disabled' : ''}
+                        class="relative bg-white rounded-2xl p-3 border ${isSoldOut ? 'border-stone-200 opacity-55 cursor-not-allowed' : 'border-[#E5E0D8] hover:border-[#D97706] hover:shadow-sm btn-press'} text-left flex flex-col justify-between transition min-h-[112px]">
+                        ${isSoldOut ? `<span class="absolute top-2 right-2 bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full">${t('soldOutBadge')}</span>` : ''}
+                        <div class="flex items-start gap-2">
+                            <span class="text-2xl shrink-0">${item.emoji || '🌮'}</span>
+                            <div class="min-w-0">
+                                <p class="font-black text-xs sm:text-sm text-slate-900 leading-snug line-clamp-2">${primaryName}</p>
+                                ${secondaryName ? `<p class="text-[10px] font-bold text-slate-400 truncate mt-0.5">${secondaryName}</p>` : ''}
+                            </div>
+                        </div>
+                        <div class="mt-2.5 pt-2 border-t border-stone-100 flex items-center justify-between">
+                            <span class="text-sm sm:text-base font-black text-[#D97706]">$${item.price}</span>
+                            <span class="text-[10px] font-extrabold text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded">🎟️</span>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function addToCart(menuId) {
+            const item = state.menu.find(m => m.id === menuId);
+            if (!item || item.soldOut) return;
+
+            const existing = state.cart.find(c => c.menuId === menuId && (!c.notes || c.notes.length === 0));
+            if (existing) {
+                existing.qty += 1;
+                state.selectedCartUid = existing.uid;
+            } else {
+                const newUid = 'c_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+                state.cart.push({
+                    uid: newUid,
+                    menuId: item.id,
+                    nameZh: item.nameZh,
+                    nameEn: item.nameEn,
+                    price: Number(item.price),
+                    qty: 1,
+                    notes: []
+                });
+                state.selectedCartUid = newUid;
+            }
+            renderCart();
+        }
+
+        function updateCartQty(uid, delta) {
+            const idx = state.cart.findIndex(c => c.uid === uid);
+            if (idx === -1) return;
+            state.cart[idx].qty += delta;
+            if (state.cart[idx].qty <= 0) {
+                state.cart.splice(idx, 1);
+                if (state.selectedCartUid === uid) {
+                    state.selectedCartUid = state.cart.length ? state.cart[state.cart.length - 1].uid : null;
+                }
+            }
+            renderCart();
+        }
+
+        function addTagToSelected(tagText) {
+            if (!state.cart.length) {
+                showToast(state.lang === 'zh' ? '請先點選餐點再加備註' : 'Select an item first', 'info');
+                return;
+            }
+            let target = state.cart.find(c => c.uid === state.selectedCartUid) || state.cart[state.cart.length - 1];
+            if (!target.notes) target.notes = [];
+            if (!target.notes.includes(tagText)) {
+                target.notes.push(tagText);
+            }
+            renderCart();
+        }
+
+        function removeCartNote(uid, noteIdx) {
+            const target = state.cart.find(c => c.uid === uid);
+            if (!target || !target.notes) return;
+            target.notes.splice(noteIdx, 1);
+            renderCart();
+        }
+
+        function openCustomNoteModal() {
+            if (!state.cart.length) {
+                showToast(state.lang === 'zh' ? '請先點選餐點再加備註' : 'Select an item first', 'info');
+                return;
+            }
+            const modal = document.getElementById('custom-modal');
+            const content = document.getElementById('modal-content');
+            content.innerHTML = `
+                <h3 class="text-base font-black text-slate-900 mb-3">✏️ 手動輸入客製化備註</h3>
+                <input type="text" id="manual-note-input" placeholder="例如：分開裝、多醬汁..." class="w-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3.5 py-2.5 text-sm font-bold mb-3">
+                <div class="flex gap-2">
+                    <button onclick="closeModal()" class="flex-1 bg-stone-200 text-slate-700 font-extrabold py-2.5 rounded-xl text-xs">取消</button>
+                    <button onclick="confirmManualNote()" class="flex-1 bg-[#D97706] text-white font-extrabold py-2.5 rounded-xl text-xs">確認加入</button>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function confirmManualNote() {
+            const val = document.getElementById('manual-note-input').value.trim();
+            if (val) addTagToSelected(val);
+            closeModal();
+        }
+
+        function renderPosDiscountPills() {
+            const container = document.getElementById('pos-discount-pills');
+            if (!container) return;
+            const noneActive = !state.selectedDiscountId;
+            let html = `
+                <button onclick="selectDiscount(null)" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap transition ${noneActive ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-[#E5E0D8]'}">
+                    ${t('noDiscountPill')}
+                </button>
+            `;
+            html += state.discounts.map(d => {
+                const active = state.selectedDiscountId === d.id;
+                return `
+                    <button onclick="selectDiscount('${d.id}')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap transition ${active ? 'bg-indigo-600 text-white' : 'bg-white text-indigo-800 border border-indigo-200 hover:bg-indigo-50'}">
+                        ${getDiscountName(d)}
+                    </button>
+                `;
+            }).join('');
+            container.innerHTML = html;
+        }
+
+        function selectDiscount(discId) {
+            state.selectedDiscountId = discId;
+            renderPosDiscountPills();
+            renderCart();
+        }
+
+        function getCartTotals() {
+            const subtotal = state.cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+            let discountAmount = 0;
+            let discountObj = null;
+
+            if (state.selectedDiscountId) {
+                discountObj = state.discounts.find(d => d.id === state.selectedDiscountId);
+                if (discountObj && subtotal > 0) {
+                    if (discountObj.type === 'percent') {
+                        discountAmount = Math.round(subtotal * (Number(discountObj.value) / 100));
+                    } else {
+                        discountAmount = Math.min(subtotal, Number(discountObj.value));
+                    }
+                }
+            }
+            const netTotal = Math.max(0, subtotal - discountAmount);
+            return { subtotal, discountAmount, netTotal, discountObj };
+        }
+
+        function renderCart() {
+            const container = document.getElementById('cart-items-container');
+            const emptyMsg = document.getElementById('empty-cart-msg');
+            const hintEl = document.getElementById('selected-item-hint');
+            if (!container) return;
+
+            const { subtotal, discountAmount, netTotal, discountObj } = getCartTotals();
+
+            const targetItem = state.cart.find(c => c.uid === state.selectedCartUid) || state.cart[state.cart.length - 1];
+            if (hintEl) {
+                hintEl.textContent = targetItem ? getItemName(targetItem) : (state.lang === 'zh' ? '購物車項目' : 'Cart Item');
+            }
+
+            const discBadge = document.getElementById('pos-discount-badge');
+            if (discBadge) {
+                discBadge.textContent = discountObj ? `${getDiscountTarget(discountObj)} (-$${discountAmount})` : (state.lang === 'zh' ? '原價計算' : 'Regular');
+            }
+
+            if (state.cart.length === 0) {
+                container.innerHTML = '';
+                if (emptyMsg) {
+                    emptyMsg.classList.remove('hidden');
+                    container.appendChild(emptyMsg);
+                }
+            } else {
+                if (emptyMsg) emptyMsg.classList.add('hidden');
+                container.innerHTML = state.cart.map(item => {
+                    const isSelected = item.uid === (targetItem && targetItem.uid);
+                    const notesHtml = (item.notes && item.notes.length)
+                        ? `<div class="flex flex-wrap gap-1 mt-1">${item.notes.map((n, idx) => `<span onclick="event.stopPropagation(); removeCartNote('${item.uid}', ${idx})" class="bg-amber-100 text-amber-900 text-[10px] font-extrabold px-1.5 py-0.5 rounded cursor-pointer">🏷️ ${n} ×</span>`).join('')}</div>`
+                        : '';
+                    return `
+                        <div onclick="state.selectedCartUid='${item.uid}'; renderCart();" class="p-2.5 rounded-xl border ${isSelected ? 'border-[#D97706] bg-amber-50/40' : 'border-[#E5E0D8] bg-[#FAF8F5]'} flex items-center justify-between gap-2 cursor-pointer transition">
+                            <div class="min-w-0 flex-1">
+                                <p class="font-black text-xs sm:text-sm text-slate-900 truncate">${getItemName(item)}</p>
+                                <p class="text-[11px] font-bold text-slate-500">$${item.price} × ${item.qty} = <span class="text-slate-900 font-black">$${item.price * item.qty}</span></p>
+                                ${notesHtml}
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
+                                <button onclick="updateCartQty('${item.uid}', -1)" class="w-7 h-7 rounded-lg bg-white border border-[#E5E0D8] font-black text-slate-700 hover:bg-stone-100 btn-press">-</button>
+                                <span class="w-5 text-center font-black text-xs">${item.qty}</span>
+                                <button onclick="updateCartQty('${item.uid}', 1)" class="w-7 h-7 rounded-lg bg-slate-900 text-white font-black hover:bg-slate-800 btn-press">+</button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            const subRow = document.getElementById('subtotal-discount-row');
+            if (discountAmount > 0) {
+                subRow.classList.remove('hidden');
+                document.getElementById('cart-subtotal-amount').textContent = subtotal;
+                document.getElementById('cart-discount-amount').textContent = discountAmount;
+            } else {
+                subRow.classList.add('hidden');
+            }
+
+            document.getElementById('cart-total-amount').textContent = `$${netTotal}`;
+            const totalQty = state.cart.reduce((s, i) => s + i.qty, 0);
+            document.getElementById('mobile-cart-count').textContent = totalQty;
+            document.getElementById('mobile-cart-total').textContent = netTotal;
+
+            calculateVoucherBalance();
+        }
+
+        function clearCart() {
+            state.cart = [];
+            state.selectedCartUid = null;
+            state.selectedDiscountId = null;
+            state.activeQrOrderId = null;
+            state.activeQrOrderNum = null;
+            resetVoucherReceived();
+            updateNextOrderNumDisplay();
+            renderPosDiscountPills();
+            renderCart();
+        }
+
+        function toggleMobileCart(show) {
+            const drawer = document.getElementById('cart-drawer');
+            if (show) {
+                drawer.classList.remove('hidden');
+                drawer.classList.add('flex');
+            } else {
+                drawer.classList.add('hidden');
+                drawer.classList.remove('flex');
+            }
+        }
+
+        // 現金券面額計算機
+        function addVoucherAmount(val) {
+            const input = document.getElementById('voucher-received-input');
+            const cur = parseFloat(input.value) || 0;
+            input.value = cur + val;
+            calculateVoucherBalance();
+        }
+
+        function setVoucherExact() {
+            const { netTotal } = getCartTotals();
+            document.getElementById('voucher-received-input').value = netTotal;
+            calculateVoucherBalance();
+        }
+
+        function resetVoucherReceived() {
+            document.getElementById('voucher-received-input').value = '';
+            calculateVoucherBalance();
+        }
+
+        function calculateVoucherBalance() {
+            const { netTotal } = getCartTotals();
+            const received = parseFloat(document.getElementById('voucher-received-input').value);
+            const diffEl = document.getElementById('voucher-diff-display');
+            if (!diffEl) return;
+
+            if (isNaN(received) || received === 0) {
+                diffEl.textContent = '$0';
+                diffEl.className = 'text-xs font-black text-slate-400';
+                return;
+            }
+            const diff = received - netTotal;
+            if (diff < 0) {
+                diffEl.textContent = `${t('voucherInsufficient')}${Math.abs(diff)}`;
+                diffEl.className = 'text-xs font-black text-red-600';
+            } else if (diff === 0) {
+                diffEl.textContent = t('voucherExactOk');
+                diffEl.className = 'text-xs font-black text-[#059669]';
+            } else {
+                diffEl.textContent = `${t('voucherOver')}${diff}`;
+                diffEl.className = 'text-xs font-black text-amber-700';
+            }
+        }
+
+        function formatOrderNumber(num) {
+            return String(num).padStart(3, '0');
+        }
+
+        function updateNextOrderNumDisplay() {
+            const el = document.getElementById('next-order-num');
+            if (el) {
+                el.textContent = state.activeQrOrderNum || formatOrderNumber(state.orderCounter);
+            }
+        }
+
+        function submitOrder() {
+            if (state.cart.length === 0) {
+                showToast(state.lang === 'zh' ? '⚠️ 請先選擇至少一項餐點！' : '⚠️ Please select at least one item!', 'error');
+                return;
+            }
+
+            const { subtotal, discountAmount, netTotal, discountObj } = getCartTotals();
+            const receivedInput = parseFloat(document.getElementById('voucher-received-input').value);
+            const voucherReceived = isNaN(receivedInput) || receivedInput === 0 ? netTotal : receivedInput;
+
+            if (voucherReceived < netTotal) {
+                showToast(state.lang === 'zh' ? `⚠️ 實收現金券不足（尚欠 $${netTotal - voucherReceived}）` : '⚠️ Insufficient voucher amount!', 'error');
+                return;
+            }
+
+            const isFromQrScan = Boolean(state.activeQrOrderNum);
+            const orderNumStr = formatOrderNumber(state.orderCounter);
+            const confirmedOrder = {
+                id: 'ord_' + Date.now(),
+                orderNum: orderNumStr,
+                items: JSON.parse(JSON.stringify(state.cart)),
+                subtotal,
+                discountName: discountObj ? getDiscountName(discountObj) : '',
+                discountTarget: discountObj ? getDiscountTarget(discountObj) : '',
+                discountAmount,
+                total: netTotal,
+                voucherReceived,
+                status: 'active',
+                called: false,
+                source: isFromQrScan ? 'qr' : 'pos',
+                createdAt: Date.now()
+            };
+            state.orders.unshift(confirmedOrder);
+            state.orderCounter += 1;
+
+            clearCart();
+            toggleMobileCart(false);
+            saveData();
+
+            updateNextOrderNumDisplay();
+            updatePendingBadge();
+            updateLastReprintButton(confirmedOrder);
+            renderKDS();
+            renderAdmin();
+
+            if (state.autoPrint) {
+                printOrderReceipt(confirmedOrder);
+            }
+
+            showOrderSuccessModal(confirmedOrder);
+        }
+
+        function updateLastReprintButton(order) {
+            const btn = document.getElementById('btn-reprint-last');
+            const numSpan = document.getElementById('reprint-last-num');
+            if (btn && numSpan && order) {
+                btn.dataset.orderId = order.id;
+                numSpan.textContent = order.orderNum;
+                btn.classList.remove('hidden');
+            }
+        }
+
+        function reprintLastOrder() {
+            const btn = document.getElementById('btn-reprint-last');
+            const ord = state.orders.find(o => o.id === btn.dataset.orderId) || state.orders[0];
+            if (ord) printOrderReceipt(ord);
+        }
+
+        function showOrderSuccessModal(order) {
+            const modal = document.getElementById('custom-modal');
+            const content = document.getElementById('modal-content');
+            content.innerHTML = `
+                <div class="text-center space-y-3">
+                    <div class="w-14 h-14 rounded-full bg-emerald-100 text-[#059669] flex items-center justify-center text-3xl mx-auto">✓</div>
+                    <h3 class="text-base font-black text-slate-900">${t('orderSuccessTitle')}</h3>
+                    <div class="bg-[#FAF8F5] border-2 border-[#D97706] rounded-2xl py-4 px-6">
+                        <span class="text-[11px] font-extrabold text-slate-400 block">${t('pickupNumberLabel')}</span>
+                        <span class="text-5xl font-black text-[#D97706] tracking-widest">#${order.orderNum}</span>
+                    </div>
+                    <p class="text-xs font-bold text-slate-500">實收現金券：$${order.total} (面額 $${order.voucherReceived})</p>
+                    <div class="flex gap-2 pt-2">
+                        <button onclick='printOrderReceipt(${JSON.stringify(order).replace(/'/g, "&#39;")})' class="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-extrabold py-3 rounded-xl text-xs btn-press">
+                            ${t('printReceiptModalBtn')}
+                        </button>
+                        <button onclick="closeModal()" class="flex-1 bg-[#059669] hover:bg-emerald-700 text-white font-extrabold py-3 rounded-xl text-xs btn-press">
+                            ${t('continueOrderBtn')}
+                        </button>
+                    </div>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        // ==========================================
+        // 5. 熱感應收據小票列印 (58mm / 80mm)
+        // ==========================================
+        function printOrderReceipt(order) {
+            const area = document.getElementById('receipt-print-area');
+            if (!area || !order) return;
+
+            const timeStr = new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const itemsHtml = order.items.map(it => {
+                const notes = (it.notes && it.notes.length) ? `<div style="font-size:10px;color:#000;padding-left:6px;">↳ ${it.notes.join(' / ')}</div>` : '';
+                return `
+                    <div style="margin-bottom:5px;">
+                        <div style="display:flex;justify-content:space-between;align-items:baseline;font-weight:900;font-size:12px;">
+                            <span>${it.nameZh || it.nameEn} ×${it.qty}</span>
+                            <span>$${it.price * it.qty}</span>
+                        </div>
+                        ${it.nameEn && it.nameZh ? `<div style="font-size:9.5px;line-height:1.2;">${it.nameEn}</div>` : ''}
+                        ${notes}
+                    </div>
+                `;
+            }).join('');
+
+            area.innerHTML = `
+                <div style="text-align:center;border-bottom:1.5px dashed #000;padding-bottom:7px;margin-bottom:7px;">
+                    <div style="font-size:10px;font-weight:900;line-height:1.25;">2026-2027 澳門三育中學開放日</div>
+                    <div style="font-size:9px;font-weight:bold;letter-spacing:0.5px;margin-bottom:4px;">MSY Open Day</div>
+
+                    <div style="border:1px solid #000;border-radius:4px;padding:4px 5px;margin-bottom:6px;">
+                        <div style="font-size:11px;font-weight:900;letter-spacing:1px;">「沐主恩光，點亮未來」</div>
+                        <div style="font-size:8.5px;font-weight:bold;line-height:1.25;margin-top:1px;">Walking in His Light,<br>Shining for Tomorrow</div>
+                    </div>
+
+                    <div style="font-weight:900;font-size:13.5px;letter-spacing:0.5px;">🌮 Form 2 攤位 · Mexico</div>
+
+                    <div style="margin:7px auto 5px auto;border:2px solid #000;border-radius:6px;padding:4px 14px;display:inline-block;min-width:110px;">
+                        <div style="font-size:8.5px;font-weight:bold;letter-spacing:0.5px;">PICKUP CODE 取餐號碼</div>
+                        <div style="font-size:30px;font-weight:900;line-height:1.05;letter-spacing:1px;">#${order.orderNum}</div>
+                    </div>
+                    <div style="font-size:9.5px;font-weight:bold;">出單時間 Time: ${timeStr}</div>
+                </div>
+
+                <div style="border-bottom:1.5px dashed #000;padding-bottom:6px;margin-bottom:6px;">
+                    ${itemsHtml}
+                </div>
+
+                <div style="font-size:11px;margin-bottom:7px;">
+                    ${order.discountAmount > 0 ? `
+                        <div style="display:flex;justify-content:space-between;"><span>原價小計 Subtotal:</span><span>$${order.subtotal}</span></div>
+                        <div style="display:flex;justify-content:space-between;"><span>優惠 (${order.discountName}):</span><span>-$${order.discountAmount}</span></div>
+                    ` : ''}
+                    <div style="display:flex;justify-content:space-between;align-items:baseline;font-weight:900;font-size:14px;margin-top:3px;border-top:1px solid #000;padding-top:3px;">
+                        <span>實收現金券 Total:</span>
+                        <span>$${order.total}</span>
+                    </div>
+                </div>
+
+                <div style="text-align:center;border-top:1.5px dashed #000;padding-top:6px;font-size:9.5px;line-height:1.35;">
+                    <div style="font-weight:bold;">🎟️ 只接受現金券 · 不設現金找贖</div>
+                    <div>Cash Vouchers Only · No Cash Change</div>
+                    <div style="margin-top:5px;font-weight:900;font-size:10.5px;">¡Gracias! 感謝支持 Form 2 Mexico！</div>
+                </div>
+            `;
+
+            setTimeout(() => {
+                window.print();
+            }, 120);
+        }
+
+        function testPrintReceipt() {
+            const sample = {
+                orderNum: '888',
+                items: [
+                    { nameZh: '墨西哥牛肉塔可', nameEn: 'Beef Taco', price: 25, qty: 1, notes: ['少辣'] },
+                    { nameZh: '墨西哥果味汽水', nameEn: 'Jarritos Soda', price: 15, qty: 1, notes: [] }
+                ],
+                subtotal: 40,
+                discountName: '學生優惠 9折',
+                discountAmount: 4,
+                total: 36,
+                voucherReceived: 40,
+                createdAt: Date.now()
+            };
+            printOrderReceipt(sample);
+        }
+
+        // ==========================================
+        // 6. 出餐看板 (KDS) 與粵／英／葡三語語音叫號
+        // ==========================================
+        function updatePendingBadge() {
+            const activeCount = state.orders.filter(o => o.status === 'active').length;
+            const badge = document.getElementById('pending-badge');
+            const kdsCount = document.getElementById('kds-active-count');
+            const tabActive = document.getElementById('kds-btn-active');
+            const tabCompleted = document.getElementById('kds-btn-completed');
+            const completedCount = state.orders.filter(o => o.status === 'completed').length;
+
+            if (badge) {
+                badge.textContent = activeCount;
+                badge.classList.toggle('hidden', activeCount === 0);
+            }
+            if (kdsCount) kdsCount.textContent = `${activeCount} 單進行中`;
+            if (tabActive) tabActive.textContent = `${t('kdsTabActive')} (${activeCount})`;
+            if (tabCompleted) tabCompleted.textContent = `${t('kdsTabCompleted')} (${completedCount})`;
+        }
+
+        function switchKdsFilter(filter) {
+            state.kdsFilter = filter;
+            const btnAct = document.getElementById('kds-btn-active');
+            const btnComp = document.getElementById('kds-btn-completed');
+            if (filter === 'active') {
+                btnAct.className = 'px-3 py-1 rounded-lg text-xs font-extrabold bg-[#D97706] text-white transition';
+                btnComp.className = 'px-3 py-1 rounded-lg text-xs font-extrabold text-slate-600 hover:text-slate-900 transition';
+            } else {
+                btnComp.className = 'px-3 py-1 rounded-lg text-xs font-extrabold bg-[#059669] text-white transition';
+                btnAct.className = 'px-3 py-1 rounded-lg text-xs font-extrabold text-slate-600 hover:text-slate-900 transition';
+            }
+            renderKDS();
+        }
+
+        function renderKDS() {
+            const grid = document.getElementById('kds-orders-grid');
+            if (!grid) return;
+
+            const list = state.orders.filter(o => o.status === state.kdsFilter);
+            if (list.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full flex flex-col items-center justify-center py-16 text-slate-400">
+                        <span class="text-5xl mb-3">🌮</span>
+                        <p class="font-black text-base">${state.kdsFilter === 'active' ? '目前沒有待出餐訂單' : '尚無已取餐紀錄'}</p>
+                    </div>
+                `;
+                return;
+            }
+
+            grid.innerHTML = list.map(order => {
+                const mins = Math.floor((Date.now() - order.createdAt) / 60000);
+                const waitBadgeColor = mins >= 8 ? 'bg-red-100 text-red-700' : (mins >= 4 ? 'bg-amber-100 text-amber-800' : 'bg-stone-100 text-slate-600');
+                const waitText = mins === 0 ? t('elapsedJustNow') : `${mins} ${t('elapsedMins')}`;
+
+                const itemsHtml = order.items.map(it => `
+                    <div class="py-1.5 border-b border-stone-100 last:border-0">
+                        <div class="flex items-center justify-between font-black text-sm text-slate-900">
+                            <span>${getItemName(it)}</span>
+                            <span class="bg-slate-900 text-white text-xs px-2 py-0.5 rounded-md">×${it.qty}</span>
+                        </div>
+                        ${it.notes && it.notes.length ? `<div class="mt-1 flex flex-wrap gap-1">${it.notes.map(n => `<span class="bg-amber-100 text-amber-900 text-[11px] font-extrabold px-2 py-0.5 rounded">🏷️ ${n}</span>`).join('')}</div>` : ''}
+                    </div>
+                `).join('');
+
+                return `
+                    <div class="bg-white rounded-2xl p-4 border-2 ${order.called && order.status === 'active' ? 'order-called-card border-[#D97706]' : 'border-[#E5E0D8]'} shadow-2xs flex flex-col justify-between animate-new-order">
+                        <div>
+                            <div class="flex items-center justify-between pb-2.5 mb-2.5 border-b border-[#E5E0D8]">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-2xl font-black text-[#D97706]">#${order.orderNum}</span>
+                                    ${order.source === 'qr' ? '<span class="bg-indigo-100 text-indigo-800 text-[10px] font-black px-1.5 py-0.5 rounded">📱 QR</span>' : ''}
+                                </div>
+                                <div class="flex items-center gap-1.5">
+                                    <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full ${waitBadgeColor}">${waitText}</span>
+                                    <span class="text-[11px] font-black px-2 py-0.5 rounded-full ${order.called ? 'bg-amber-500 text-white' : 'bg-emerald-100 text-emerald-800'}">
+                                        ${order.called ? t('readyBadge') : t('preparingBadge')}
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="space-y-1 mb-3">${itemsHtml}</div>
+                        </div>
+
+                        <div class="pt-2 border-t border-[#E5E0D8] space-y-2">
+                            ${order.status === 'active' ? `
+                                <div class="grid grid-cols-3 gap-1.5">
+                                    <button onclick="callOrderNumber('${order.id}')" class="col-span-2 bg-[#D97706] hover:bg-amber-700 text-white font-black text-xs py-2.5 rounded-xl transition btn-press">
+                                        ${order.called ? t('callBtnActive') : t('callBtnDefault')}
+                                    </button>
+                                    <button onclick='printOrderReceipt(${JSON.stringify(order).replace(/'/g, "&#39;")})' class="bg-stone-100 hover:bg-stone-200 text-slate-800 font-extrabold text-xs py-2.5 rounded-xl transition btn-press">
+                                        ${t('printTicketBtn')}
+                                    </button>
+                                </div>
+                                <div class="grid grid-cols-3 gap-1.5">
+                                    <button onclick="completeOrder('${order.id}')" class="col-span-2 bg-[#059669] hover:bg-emerald-700 text-white font-black text-xs py-2.5 rounded-xl transition btn-press">
+                                        ${t('completeBtn')}
+                                    </button>
+                                    <button onclick="cancelOrder('${order.id}')" class="bg-red-50 hover:bg-red-100 text-red-600 font-extrabold text-xs py-2.5 rounded-xl transition btn-press">
+                                        ${t('cancelBtn')}
+                                    </button>
+                                </div>
+                            ` : `
+                                <button onclick="reopenOrder('${order.id}')" class="w-full bg-stone-100 hover:bg-stone-200 text-slate-700 font-extrabold text-xs py-2 rounded-xl transition">
+                                    ${t('undoBtn')}
+                                </button>
+                            `}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function saveVoiceMode() {
+            const sel = document.getElementById('voice-mode-select');
+            if (sel) {
+                state.voiceMode = sel.value;
+                saveData();
+            }
+        }
+
+        function playThreeToneChime() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                const ctx = new AudioCtx();
+                const notes = [659.25, 523.25, 783.99];
+                notes.forEach((freq, idx) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.16);
+                    gain.gain.setValueAtTime(0.28, ctx.currentTime + idx * 0.16);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.16 + 0.45);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(ctx.currentTime + idx * 0.16);
+                    osc.stop(ctx.currentTime + idx * 0.16 + 0.46);
+                });
+            } catch (e) {}
+        }
+
+        function speakPickupNumber(orderNumStr) {
+            playThreeToneChime();
+            if (!('speechSynthesis' in window)) return;
+
+            window.speechSynthesis.cancel();
+            const digits = orderNumStr.replace(/[^0-9]/g, '').padStart(3, '0').split('');
+            const zhDigitMap = { '0': '零', '1': '一', '2': '二', '3': '三', '4': '四', '5': '五', '6': '六', '7': '七', '8': '八', '9': '九' };
+            const ptDigitMap = { '0': 'zero', '1': 'um', '2': 'dois', '3': 'três', '4': 'quatro', '5': 'cinco', '6': 'seis', '7': 'sete', '8': 'oito', '9': 'nove' };
+
+            const zhDigits = digits.map(d => zhDigitMap[d] || d).join(' ');
+            const enDigits = digits.join(' ');
+            const ptDigits = digits.map(d => ptDigitMap[d] || d).join(', ');
+
+            const utterances = [];
+            const mode = state.voiceMode || 'trilingual';
+
+            if (mode === 'trilingual' || mode === 'zh_en' || mode === 'zh') {
+                const uZh = new SpeechSynthesisUtterance(`請 ${zhDigits} 號，${zhDigits} 號顧客取餐，唔該！`);
+                uZh.lang = 'zh-HK';
+                uZh.rate = 0.95;
+                utterances.push(uZh);
+            }
+            if (mode === 'trilingual' || mode === 'zh_en' || mode === 'en') {
+                const uEn = new SpeechSynthesisUtterance(`Order number ${enDigits}, order ${enDigits}, your food is ready for pickup. Thank you!`);
+                uEn.lang = 'en-US';
+                uEn.rate = 0.95;
+                utterances.push(uEn);
+            }
+            if (mode === 'trilingual' || mode === 'pt') {
+                const uPt = new SpeechSynthesisUtterance(`Atenção por favor! Senha ${ptDigits}, senha ${ptDigits}, o seu pedido está pronto. Obrigado!`);
+                uPt.lang = 'pt-PT';
+                uPt.rate = 0.95;
+                utterances.push(uPt);
+            }
+
+            setTimeout(() => {
+                utterances.forEach(u => window.speechSynthesis.speak(u));
+            }, 520);
+        }
+
+        function callOrderNumber(orderId) {
+            const order = state.orders.find(o => o.id === orderId);
+            if (!order) return;
+            order.called = true;
+            saveData();
+            renderKDS();
+            speakPickupNumber(order.orderNum);
+            showToast(`📢 正在呼叫取餐號碼 #${order.orderNum}`, 'info');
+        }
+
+        function testVoiceAnnouncement() {
+            speakPickupNumber('005');
+            showToast('🔊 正在試播三語語音叫號 (#005)', 'info');
+        }
+
+        function triggerManualCall() {
+            const input = document.getElementById('manual-call-input');
+            const raw = (input.value || '').replace(/[^0-9]/g, '');
+            if (!raw) {
+                showToast('請輸入要呼叫的號碼，例如 005', 'error');
+                return;
+            }
+            const padded = raw.padStart(3, '0');
+            speakPickupNumber(padded);
+            showToast(`📢 手動呼叫號碼 #${padded}`, 'info');
+        }
+
+        function completeOrder(orderId) {
+            const order = state.orders.find(o => o.id === orderId);
+            if (!order) return;
+            order.status = 'completed';
+            order.completedAt = Date.now();
+            saveData();
+            updatePendingBadge();
+            renderKDS();
+            renderAdmin();
+            showToast(`✅ #${order.orderNum} 已完成取餐`, 'success');
+        }
+
+        function cancelOrder(orderId) {
+            const order = state.orders.find(o => o.id === orderId);
+            if (!order) return;
+            order.status = 'cancelled';
+            saveData();
+            updatePendingBadge();
+            renderKDS();
+            renderAdmin();
+            showToast(`已取消訂單 #${order.orderNum}`, 'info');
+        }
+
+        function reopenOrder(orderId) {
+            const order = state.orders.find(o => o.id === orderId);
+            if (!order) return;
+            order.status = 'active';
+            saveData();
+            updatePendingBadge();
+            renderKDS();
+            renderAdmin();
+        }
+
+        // ==========================================
+        // 7. 客人掃描 QR Code 離線自助點餐系統
+        // ==========================================
+        function encodeMenuSnapshotForUrl() {
+            try {
+                const payload = {
+                    c: state.categories.map(c => [c.id, c.nameZh, c.nameEn, c.emoji]),
+                    m: state.menu.map(m => [m.id, m.nameZh, m.nameEn, Number(m.price), m.categoryKey, m.emoji, m.soldOut ? 1 : 0])
+                };
+                const jsonStr = JSON.stringify(payload);
+                const bytes = new TextEncoder().encode(jsonStr);
+                let binary = '';
+                for (let i = 0; i < bytes.length; i++) {
+                    binary += String.fromCharCode(bytes[i]);
+                }
+                return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            } catch (e) {
+                return '';
+            }
+        }
+
+        function applyEncodedMenuSnapshot(encoded) {
+            try {
+                let b64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+                while (b64.length % 4) b64 += '=';
+                const binary = atob(b64);
+                const bytes = new Uint8Array(binary.length);
+                for (let i = 0; i < binary.length; i++) {
+                    bytes[i] = binary.charCodeAt(i);
+                }
+                const jsonStr = new TextDecoder().decode(bytes);
+                const parsed = JSON.parse(jsonStr);
+                if (parsed && Array.isArray(parsed.c) && parsed.c.length) {
+                    state.categories = parsed.c.map(arr => ({
+                        id: arr[0],
+                        nameZh: arr[1],
+                        nameEn: arr[2],
+                        emoji: arr[3] || '🍽️'
+                    }));
+                }
+                if (parsed && Array.isArray(parsed.m) && parsed.m.length) {
+                    state.menu = parsed.m.map(arr => ({
+                        id: arr[0],
+                        nameZh: arr[1],
+                        nameEn: arr[2],
+                        price: Number(arr[3]),
+                        categoryKey: arr[4],
+                        emoji: arr[5] || '🌮',
+                        soldOut: Boolean(arr[6])
+                    }));
+                }
+            } catch (e) {}
+        }
+
+        function openCustomerQrModal() {
+            const modal = document.getElementById('custom-modal');
+            const content = document.getElementById('modal-content');
+            const baseUrl = window.location.href.split('?')[0];
+            const menuSnapshot = encodeMenuSnapshotForUrl();
+            const customerUrl = menuSnapshot
+                ? `${baseUrl}?mode=customer&menu=${menuSnapshot}`
+                : `${baseUrl}?mode=customer`;
+            const soldOutCount = state.menu.filter(m => m.soldOut).length;
+
+            content.innerHTML = `
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-lg font-black text-slate-900">📱 客人離線掃碼點餐 QR</h3>
+                        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 font-black text-lg">✕</button>
+                    </div>
+
+                    <div class="bg-[#FAF8F5] border-2 border-indigo-200 rounded-2xl p-4 text-center">
+                        <p class="text-xs font-black text-indigo-900 mb-2">列印或展示此 QR Code 讓客人手機掃碼選餐</p>
+                        <div id="qrcode-canvas-box" class="bg-white p-3 rounded-2xl inline-block border border-[#E5E0D8] shadow-2xs"></div>
+                        <p class="text-[11px] font-bold text-emerald-700 mt-2">
+                            ✅ 已內嵌最新菜單（共 ${state.menu.length} 項餐點${soldOutCount > 0 ? `，含 ${soldOutCount} 項已售罄` : ''}）
+                        </p>
+                        <p class="text-[10px] font-bold text-slate-500 mt-0.5">
+                            💡 若後台有修改價格或標記「已售罄」，重開此視窗即自動生成最新菜單 QR Code！
+                        </p>
+                    </div>
+
+                    <div class="bg-white border border-[#E5E0D8] rounded-2xl p-3.5 space-y-2">
+                        <p class="text-xs font-black text-slate-900">📋 離線點餐標準作業流程（零網路依賴）：</p>
+                        <ol class="text-[11px] text-slate-600 space-y-1 list-decimal list-inside font-bold">
+                            <li>客人掃描上方 QR Code，手機即自動載入最新菜單與售罄狀態並可自行選餐。</li>
+                            <li>選好後點擊「生成點餐 QR Code」，走到收銀台出示手機上的點餐 QR Code。</li>
+                            <li>收銀同學點擊頂部 <span class="text-emerald-700 font-black">「📷 掃碼匯入」</span> 掃描客人手機，系統即自動載入完整品項並分配正式流水號、套用折扣及列印小票！</li>
+                        </ol>
+                    </div>
+
+                    <div class="flex gap-2">
+                        <button onclick="previewCustomerViewInApp()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold py-3 rounded-xl text-xs btn-press">
+                            📲 模擬客人手機畫面
+                        </button>
+                        <button onclick="copyCustomerLink('${customerUrl}')" class="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-extrabold py-3 rounded-xl text-xs btn-press">
+                            🔗 複製點餐網址
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            setTimeout(() => {
+                const qrBox = document.getElementById('qrcode-canvas-box');
+                if (qrBox && typeof QRCode !== 'undefined') {
+                    qrBox.innerHTML = '';
+                    new QRCode(qrBox, {
+                        text: customerUrl,
+                        width: 196,
+                        height: 196,
+                        colorDark: '#0F172A',
+                        colorLight: '#FFFFFF',
+                        correctLevel: QRCode.CorrectLevel.L
+                    });
+                }
+            }, 50);
+        }
+
+        function copyCustomerLink(url) {
+            const temp = document.createElement('input');
+            temp.value = url;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            document.body.removeChild(temp);
+            showToast('🔗 已複製客人專屬點餐連結！', 'success');
+        }
+
+        function previewCustomerViewInApp() {
+            closeModal();
+            enterCustomerPortal(true);
+        }
+
+        function enterCustomerPortal(isPreview) {
+            state.isCustomerPortal = true;
+            state.qrOrderEnabled = true;
+            document.documentElement.classList.add('customer-mode-active');
+            document.body.classList.add('customer-mode-active');
+            document.getElementById('login-gate').classList.add('hidden');
+            document.getElementById('staff-header').classList.add('hidden');
+            document.getElementById('staff-main').classList.add('hidden');
+            document.getElementById('customer-portal').classList.remove('hidden');
+
+            const exitBtn = document.getElementById('btn-exit-cust-preview');
+            if (exitBtn) exitBtn.classList.toggle('hidden', !isPreview);
+
+            renderCustomerPortal();
+        }
+
+        function exitCustomerPreview() {
+            state.isCustomerPortal = false;
+            document.documentElement.classList.remove('customer-mode-active');
+            document.body.classList.remove('customer-mode-active');
+            document.getElementById('customer-portal').classList.add('hidden');
+            document.getElementById('staff-header').classList.remove('hidden');
+            document.getElementById('staff-main').classList.remove('hidden');
+            updateAuthGateUI();
+        }
+
+        function renderCustomerPortal() {
+            const banner = document.getElementById('cust-mode-banner');
+            const bottomBar = document.getElementById('cust-bottom-cart-bar');
+
+            banner.className = 'rounded-2xl p-3.5 border border-emerald-300 bg-emerald-50 text-emerald-950 flex items-center gap-3';
+            banner.innerHTML = `
+                <span class="text-2xl">📲</span>
+                <div>
+                    <p class="font-black text-xs sm:text-sm">${t('custSelfOrderOpenTitle')}</p>
+                    <p class="text-[11px] text-emerald-800 font-bold mt-0.5">${t('custSelfOrderOpenDesc')}</p>
+                </div>
+            `;
+            if (bottomBar) bottomBar.classList.remove('hidden');
+
+            // 顯示客人剛剛送出的離線 QR 碼訂單傳單
+            const ticketBox = document.getElementById('cust-active-ticket-box');
+            if (state.customerLastTicket) {
+                ticketBox.classList.remove('hidden');
+                document.getElementById('cust-ticket-number').textContent = state.customerLastTicket.orderNum;
+                const totalQtyTicket = state.customerLastTicket.items.reduce((s, i) => s + i.qty, 0);
+                document.getElementById('cust-ticket-summary').textContent = t('custTicketSummaryFmt')
+                    .replace('{total}', state.customerLastTicket.total)
+                    .replace('{qty}', totalQtyTicket);
+
+                const offlineQrBox = document.getElementById('cust-offline-order-qr');
+                if (offlineQrBox && typeof QRCode !== 'undefined') {
+                    const compactPayload = buildOfflineOrderQrString(state.customerLastTicket);
+                    if (offlineQrBox.dataset.renderedPayload !== compactPayload) {
+                        offlineQrBox.innerHTML = '';
+                        offlineQrBox.dataset.renderedPayload = compactPayload;
+                        new QRCode(offlineQrBox, {
+                            text: compactPayload,
+                            width: 196,
+                            height: 196,
+                            colorDark: '#0F172A',
+                            colorLight: '#FFFFFF',
+                            correctLevel: QRCode.CorrectLevel.L
+                        });
+                    }
+                }
+            } else {
+                ticketBox.classList.add('hidden');
+            }
+
+            // 分類頁籤
+            const catTabs = document.getElementById('cust-category-tabs');
+            const allCats = [{ id: 'all', nameZh: '全部', nameEn: 'All', emoji: '🍽️' }, ...state.categories];
+            catTabs.innerHTML = allCats.map(cat => {
+                const active = state.customerCategory === cat.id;
+                const label = cat.id === 'all' ? `🍽️ ${t('catAll')}` : getCategoryDisplay(cat);
+                return `
+                    <button onclick="state.customerCategory='${cat.id}'; renderCustomerPortal();" class="px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition ${active ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-[#E5E0D8]'}">
+                        ${label}
+                    </button>
+                `;
+            }).join('');
+
+            // 菜單卡片
+            const grid = document.getElementById('cust-menu-grid');
+            const filtered = state.customerCategory === 'all'
+                ? state.menu
+                : state.menu.filter(m => m.categoryKey === state.customerCategory);
+
+            grid.innerHTML = filtered.map(item => {
+                const inCart = state.customerCart.find(c => c.menuId === item.id);
+                const qty = inCart ? inCart.qty : 0;
+                const primaryName = getItemName(item);
+                const secondaryName = state.lang === 'zh' ? (item.nameEn || '') : (item.nameZh || '');
+                return `
+                    <div class="bg-white rounded-2xl p-3.5 border ${item.soldOut ? 'border-stone-200 opacity-60' : 'border-[#E5E0D8]'} shadow-2xs flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="text-3xl shrink-0">${item.emoji || '🌮'}</span>
+                            <div class="min-w-0">
+                                <p class="font-black text-sm text-slate-900 truncate">${primaryName}</p>
+                                ${secondaryName ? `<p class="text-[11px] font-bold text-slate-400 truncate">${secondaryName}</p>` : ''}
+                                <p class="text-base font-black text-[#D97706] mt-1">$${item.price} <span class="text-[10px] font-bold text-amber-800">🎟️</span></p>
+                            </div>
+                        </div>
+                        <div class="shrink-0">
+                            ${item.soldOut ? `
+                                <span class="bg-red-100 text-red-700 text-xs font-black px-2.5 py-1 rounded-xl">${t('soldOutBadge')}</span>
+                            ` : `
+                                <div class="flex items-center gap-1.5">
+                                    ${qty > 0 ? `
+                                        <button onclick="updateCustomerCart('${item.id}', -1)" class="w-8 h-8 rounded-xl bg-stone-100 font-black text-slate-800">-</button>
+                                        <span class="w-5 text-center font-black text-sm">${qty}</span>
+                                    ` : ''}
+                                    <button onclick="updateCustomerCart('${item.id}', 1)" class="w-8 h-8 rounded-xl bg-[#D97706] text-white font-black shadow-2xs">+</button>
+                                </div>
+                            `}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            const totalQty = state.customerCart.reduce((s, i) => s + i.qty, 0);
+            const totalAmt = state.customerCart.reduce((s, i) => s + i.price * i.qty, 0);
+            document.getElementById('cust-cart-qty').textContent = totalQty;
+            document.getElementById('cust-cart-total').textContent = totalAmt;
+        }
+
+        function updateCustomerCart(menuId, delta) {
+            const item = state.menu.find(m => m.id === menuId);
+            if (!item || item.soldOut) return;
+            const idx = state.customerCart.findIndex(c => c.menuId === menuId);
+            if (idx === -1 && delta > 0) {
+                state.customerCart.push({ menuId: item.id, nameZh: item.nameZh, nameEn: item.nameEn, price: Number(item.price), qty: 1, notes: [] });
+            } else if (idx !== -1) {
+                state.customerCart[idx].qty += delta;
+                if (state.customerCart[idx].qty <= 0) state.customerCart.splice(idx, 1);
+            }
+            renderCustomerPortal();
+        }
+
+        function openCustomerCartModal() {
+            if (!state.customerCart.length) {
+                showToast(state.lang === 'zh' ? '請先選擇餐點再送出！' : 'Please select items first!', 'info');
+                return;
+            }
+            const totalAmt = state.customerCart.reduce((s, i) => s + i.price * i.qty, 0);
+            const modal = document.getElementById('custom-modal');
+            const content = document.getElementById('modal-content');
+            content.innerHTML = `
+                <h3 class="text-lg font-black text-slate-900 mb-2">${t('custModalTitle')}</h3>
+                <p class="text-xs text-slate-500 mb-3">${t('custModalDesc')}</p>
+                <div class="space-y-2 max-h-60 overflow-y-auto mb-3 border-y border-[#E5E0D8] py-2.5">
+                    ${state.customerCart.map(it => `
+                        <div class="flex justify-between text-xs font-extrabold">
+                            <span>${getItemName(it)} ×${it.qty}</span>
+                            <span>$${it.price * it.qty}</span>
+                        </div>
+                    `).join('')}
+                </div>
+                <div class="flex justify-between items-center mb-4">
+                    <span class="font-black text-sm">${t('custModalTotalLabel')}</span>
+                    <span class="text-2xl font-black text-[#D97706]">$${totalAmt}</span>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="closeModal()" class="flex-1 bg-stone-200 text-slate-700 font-extrabold py-3 rounded-xl text-xs">${t('custModalBackBtn')}</button>
+                    <button onclick="submitCustomerSelfOrder()" class="flex-1 bg-[#059669] text-white font-black py-3 rounded-xl text-xs">${t('custModalSubmitBtn')}</button>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function submitCustomerSelfOrder() {
+            if (!state.customerCart.length) return;
+            const totalAmt = state.customerCart.reduce((s, i) => s + i.price * i.qty, 0);
+            const guestRef = `QR-${String(Math.floor(100 + Math.random() * 900))}`;
+
+            const qrOrder = {
+                id: 'qr_' + Date.now(),
+                orderNum: guestRef,
+                items: JSON.parse(JSON.stringify(state.customerCart)),
+                subtotal: totalAmt,
+                discountName: '',
+                discountTarget: '',
+                discountAmount: 0,
+                total: totalAmt,
+                voucherReceived: totalAmt,
+                status: 'offline_qr',
+                called: false,
+                source: 'qr',
+                createdAt: Date.now()
+            };
+
+            state.customerLastTicket = qrOrder;
+            state.customerCart = [];
+
+            closeModal();
+            renderCustomerPortal();
+            showToast(`✅ 點餐 QR Code 已生成，請出示給收銀台掃描出單！`, 'success');
+        }
+
+        // ==========================================
+        // 7.5 離線免網路 QR 碼訂單傳單編碼與相機掃描匯入
+        // ==========================================
+        let qrScannerStream = null;
+        let qrScannerRafId = null;
+        let qrScannerFacingMode = 'environment';
+
+        function buildOfflineOrderQrString(order) {
+            const itemsToken = order.items.map(it => {
+                const safeId = String(it.menuId || '').replace(/[|,:]/g, '');
+                const qty = Math.max(1, Number(it.qty || 1));
+                return `${safeId}:${qty}`;
+            }).join(',');
+            return `MSY1|${order.orderNum}|${itemsToken}`;
+        }
+
+        function copyGuestOrderCode() {
+            if (!state.customerLastTicket) return;
+            const codeStr = buildOfflineOrderQrString(state.customerLastTicket);
+            const temp = document.createElement('input');
+            temp.value = codeStr;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            document.body.removeChild(temp);
+            showToast('📋 已複製訂單代碼！', 'success');
+        }
+
+        function openScanOrderQrModal() {
+            stopQrCameraScanner();
+            const modal = document.getElementById('custom-modal');
+            const content = document.getElementById('modal-content');
+            content.innerHTML = `
+                <div class="space-y-3.5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-base sm:text-lg font-black text-slate-900">📷 掃描客人離線訂單 QR</h3>
+                        <button onclick="closeQrScannerModal()" class="text-slate-400 hover:text-slate-700 font-black text-lg">✕</button>
+                    </div>
+                    <p class="text-xs text-slate-500">將鏡頭對準客人手機螢幕上的「訂單 QR Code」，免網路即可瞬間匯入收銀台套用折扣！</p>
+
+                    <div class="relative bg-slate-950 rounded-2xl overflow-hidden aspect-square max-h-[260px] mx-auto flex items-center justify-center border-2 border-emerald-500">
+                        <video id="qr-scanner-video" class="w-full h-full object-cover" playsinline muted></video>
+                        <canvas id="qr-scanner-canvas" class="hidden"></canvas>
+                        <div class="absolute inset-8 border-2 border-amber-400/80 rounded-2xl pointer-events-none shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]"></div>
+                        <span id="qr-scanner-status" class="absolute bottom-2 left-1/2 -translate-x-1/2 bg-slate-900/85 text-white text-[11px] font-extrabold px-3 py-1 rounded-full whitespace-nowrap">
+                            ⏳ 正在啟動相機鏡頭...
+                        </span>
+                    </div>
+
+                    <div class="flex gap-2">
+                        <button onclick="switchQrScannerCamera()" class="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-extrabold py-2.5 rounded-xl text-xs btn-press">
+                            🔄 切換前 / 後鏡頭
+                        </button>
+                        <button onclick="closeQrScannerModal()" class="bg-stone-200 hover:bg-stone-300 text-slate-700 font-extrabold px-4 py-2.5 rounded-xl text-xs btn-press">
+                            關閉
+                        </button>
+                    </div>
+
+                    <div class="pt-2.5 border-t border-[#E5E0D8]">
+                        <label class="block text-[11px] font-extrabold text-slate-600 mb-1">📋 備援：手動貼上客人訂單代碼（無鏡頭裝置可用）</label>
+                        <div class="flex gap-1.5">
+                            <input type="text" id="manual-qr-payload-input" placeholder="貼上 MSY1|QR-123|m1:2" class="flex-1 bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2 text-xs font-bold">
+                            <button onclick="importManualOrderQrString()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-3.5 py-2 rounded-xl text-xs btn-press shrink-0">
+                                匯入
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            startQrCameraScanner();
+        }
+
+        function closeQrScannerModal() {
+            stopQrCameraScanner();
+            closeModal();
+        }
+
+        function stopQrCameraScanner() {
+            if (qrScannerRafId) {
+                cancelAnimationFrame(qrScannerRafId);
+                qrScannerRafId = null;
+            }
+            if (qrScannerStream) {
+                qrScannerStream.getTracks().forEach(track => track.stop());
+                qrScannerStream = null;
+            }
+        }
+
+        function switchQrScannerCamera() {
+            qrScannerFacingMode = qrScannerFacingMode === 'environment' ? 'user' : 'environment';
+            stopQrCameraScanner();
+            startQrCameraScanner();
+        }
+
+        async function startQrCameraScanner() {
+            const video = document.getElementById('qr-scanner-video');
+            const canvas = document.getElementById('qr-scanner-canvas');
+            const statusEl = document.getElementById('qr-scanner-status');
+            if (!video || !canvas) return;
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                if (statusEl) statusEl.textContent = '⚠️ 此瀏覽器不支援相機，請改用下方貼上代碼';
+                return;
+            }
+
+            try {
+                qrScannerStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: qrScannerFacingMode } },
+                    audio: false
+                });
+                video.srcObject = qrScannerStream;
+                await video.play();
+                if (statusEl) statusEl.textContent = '🔍 請將客人訂單 QR Code 對準框內';
+
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                const scanTick = () => {
+                    if (!qrScannerStream || !video || video.readyState !== video.HAVE_ENOUGH_DATA) {
+                        qrScannerRafId = requestAnimationFrame(scanTick);
+                        return;
+                    }
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+                    if (typeof jsQR !== 'undefined') {
+                        const code = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'dontInvert' });
+                        if (code && code.data) {
+                            const handled = processScannedOrderQrPayload(code.data);
+                            if (handled) {
+                                closeQrScannerModal();
+                                return;
+                            }
+                        }
+                    }
+                    qrScannerRafId = requestAnimationFrame(scanTick);
+                };
+                qrScannerRafId = requestAnimationFrame(scanTick);
+            } catch (err) {
+                if (statusEl) statusEl.textContent = '⚠️ 無法開啟相機（請允許相機權限或改用貼上代碼）';
+            }
+        }
+
+        function importManualOrderQrString() {
+            const raw = (document.getElementById('manual-qr-payload-input').value || '').trim();
+            if (!raw) {
+                showToast('請先貼上客人訂單代碼', 'error');
+                return;
+            }
+            if (processScannedOrderQrPayload(raw)) {
+                closeQrScannerModal();
+            }
+        }
+
+        function processScannedOrderQrPayload(rawText) {
+            try {
+                const text = (rawText || '').trim();
+                let normalizedItems = [];
+
+                if (text.startsWith('MSY1|')) {
+                    const parts = text.split('|');
+                    if (parts.length < 3 || !parts[2]) {
+                        showToast('⚠️ 訂單 QR Code 內容不完整，請重新生成', 'error');
+                        return false;
+                    }
+                    const pairs = parts[2].split(',').filter(Boolean);
+                    normalizedItems = pairs.map((pair, idx) => {
+                        const [id, qStr] = pair.split(':');
+                        const menuMatch = state.menu.find(m => m.id === id);
+                        return {
+                            uid: `scan_${Date.now()}_${idx}`,
+                            menuId: id || (menuMatch ? menuMatch.id : 'custom'),
+                            nameZh: menuMatch ? menuMatch.nameZh : `品項 (${id})`,
+                            nameEn: menuMatch ? menuMatch.nameEn : `Item (${id})`,
+                            price: menuMatch ? Number(menuMatch.price) : 0,
+                            qty: Math.max(1, parseInt(qStr, 10) || 1),
+                            notes: []
+                        };
+                    });
+                } else {
+                    const cleanStr = text.startsWith('MSY_ORD:') ? text.slice(8) : text;
+                    const parsed = JSON.parse(cleanStr);
+                    if (!parsed || !Array.isArray(parsed.i) || parsed.i.length === 0) {
+                        showToast('⚠️ 無法辨識的 QR Code 格式，請確認掃描的是客人訂單碼', 'error');
+                        return false;
+                    }
+                    normalizedItems = parsed.i.map((item, idx) => {
+                        const menuMatch = state.menu.find(m => m.id === item.id);
+                        return {
+                            uid: `scan_${Date.now()}_${idx}`,
+                            menuId: item.id || (menuMatch ? menuMatch.id : 'custom'),
+                            nameZh: menuMatch ? menuMatch.nameZh : (item.zh || item.en || '餐點'),
+                            nameEn: menuMatch ? menuMatch.nameEn : (item.en || item.zh || 'Item'),
+                            price: menuMatch ? Number(menuMatch.price) : Number(item.p || 0),
+                            qty: Math.max(1, Number(item.q || 1)),
+                            notes: Array.isArray(item.nt) ? [...item.nt] : []
+                        };
+                    });
+                }
+
+                if (normalizedItems.length === 0) {
+                    showToast('⚠️ 訂單內沒有有效餐點品項', 'error');
+                    return false;
+                }
+
+                state.activeQrOrderId = null;
+                state.activeQrOrderNum = formatOrderNumber(state.orderCounter);
+                state.selectedDiscountId = null;
+                state.cart = normalizedItems;
+                state.selectedCartUid = state.cart.length ? state.cart[0].uid : null;
+
+                switchTab('pos');
+                updateNextOrderNumDisplay();
+                renderPosDiscountPills();
+                renderCart();
+                toggleMobileCart(true);
+                playThreeToneChime();
+                showToast(`✅ 已成功掃碼匯入訂單（分配單號 #${state.activeQrOrderNum}），請選擇折扣並收券出收據！`, 'success');
+                return true;
+            } catch (e) {
+                showToast('⚠️ QR Code 解析失敗，請重新對準掃描', 'error');
+                return false;
+            }
+        }
+
+        // ==========================================
+        // 9. 後台管理：分類、折扣、菜單與 Excel 匯出
+        // ==========================================
+        function renderAdmin() {
+            const validOrders = state.orders.filter(o => o.status === 'active' || o.status === 'completed');
+            const totalRev = validOrders.reduce((s, o) => s + Number(o.total || 0), 0);
+            const totalDisc = validOrders.reduce((s, o) => s + Number(o.discountAmount || 0), 0);
+
+            document.getElementById('stat-revenue').textContent = totalRev;
+            document.getElementById('stat-total-orders').textContent = validOrders.length;
+            document.getElementById('stat-total-discount').textContent = totalDisc;
+
+            const salesMap = {};
+            validOrders.forEach(ord => {
+                ord.items.forEach(it => {
+                    const key = it.menuId || it.nameZh;
+                    salesMap[key] = (salesMap[key] || 0) + it.qty;
+                });
+            });
+
+            let topName = t('noSalesYet');
+            let maxQty = 0;
+            state.menu.forEach(m => {
+                const qty = salesMap[m.id] || 0;
+                if (qty > maxQty) {
+                    maxQty = qty;
+                    topName = `${getItemName(m)} (${qty})`;
+                }
+            });
+            document.getElementById('stat-top-item').textContent = topName;
+
+            const catList = document.getElementById('admin-category-list');
+            if (catList) {
+                catList.innerHTML = state.categories.map(c => `
+                    <div class="flex items-center justify-between bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2">
+                        <span class="font-extrabold text-xs text-slate-800">${c.emoji} ${c.nameZh} / ${c.nameEn}</span>
+                        <div class="flex gap-1.5">
+                            <button onclick="openCategoryModal('${c.id}')" class="text-xs font-bold text-slate-600 hover:text-slate-900 px-2 py-1 rounded bg-white border border-[#E5E0D8]">${t('editBtn')}</button>
+                            <button onclick="deleteCategory('${c.id}')" class="text-xs font-bold text-red-600 hover:bg-red-50 px-2 py-1 rounded">${t('deleteBtn')}</button>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            const discList = document.getElementById('admin-discount-list');
+            if (discList) {
+                discList.innerHTML = state.discounts.map(d => `
+                    <div class="flex items-center justify-between bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2">
+                        <div>
+                            <p class="font-extrabold text-xs text-slate-900">${d.nameZh} (${d.nameEn})</p>
+                            <p class="text-[11px] text-slate-500">對象：${d.targetZh} · ${d.type === 'percent' ? `折扣 ${d.value}%` : `定額減 $${d.value}`}</p>
+                        </div>
+                        <div class="flex gap-1.5">
+                            <button onclick="openDiscountModal('${d.id}')" class="text-xs font-bold text-slate-600 hover:text-slate-900 px-2 py-1 rounded bg-white border border-[#E5E0D8]">${t('editBtn')}</button>
+                            <button onclick="deleteDiscount('${d.id}')" class="text-xs font-bold text-red-600 hover:bg-red-50 px-2 py-1 rounded">${t('deleteBtn')}</button>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            const menuTbody = document.getElementById('admin-menu-list');
+            if (menuTbody) {
+                menuTbody.innerHTML = state.menu.map(item => `
+                    <tr class="hover:bg-[#FAF8F5]">
+                        <td class="py-2.5 px-2 font-extrabold text-slate-900">
+                            <span>${item.emoji || '🌮'} ${item.nameZh}</span>
+                            <span class="block text-[11px] font-bold text-slate-400">${item.nameEn || ''}</span>
+                        </td>
+                        <td class="py-2.5 px-2 text-xs font-bold text-slate-600">${getCategoryLabelById(item.categoryKey)}</td>
+                        <td class="py-2.5 px-2 font-black text-[#D97706]">$${item.price}</td>
+                        <td class="py-2.5 px-2 font-extrabold text-slate-700">${salesMap[item.id] || 0}</td>
+                        <td class="py-2.5 px-2">
+                            <button onclick="toggleSoldOut('${item.id}')" class="text-xs font-extrabold px-2.5 py-1 rounded-lg border transition ${item.soldOut ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}">
+                                ${item.soldOut ? t('soldOutBtn') : t('inStockBtn')}
+                            </button>
+                        </td>
+                        <td class="py-2.5 px-2 text-right space-x-1">
+                            <button onclick="openMenuModal('${item.id}')" class="text-xs font-bold bg-stone-100 hover:bg-stone-200 text-slate-800 px-2.5 py-1 rounded-lg">${t('editBtn')}</button>
+                            <button onclick="deleteMenuItem('${item.id}')" class="text-xs font-bold bg-red-50 hover:bg-red-100 text-red-600 px-2.5 py-1 rounded-lg">${t('deleteBtn')}</button>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        function toggleSoldOut(id) {
+            const item = state.menu.find(m => m.id === id);
+            if (!item) return;
+            item.soldOut = !item.soldOut;
+            saveData();
+            renderMenuGrid();
+            renderAdmin();
+        }
+
+        function openCategoryModal(catId = null) {
+            const existing = catId ? state.categories.find(c => c.id === catId) : null;
+            const modal = document.getElementById('custom-modal');
+            const content = document.getElementById('modal-content');
+            content.innerHTML = `
+                <h3 class="text-base font-black text-slate-900 mb-3">${existing ? '✏️ 編輯餐點分類' : '➕ 新增餐點分類'}</h3>
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">圖示 Emoji</label>
+                        <input type="text" id="cat-emoji" value="${existing ? existing.emoji : '🌮'}" class="w-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">中文名稱</label>
+                        <input type="text" id="cat-zh" value="${existing ? existing.nameZh : ''}" placeholder="例如：墨西哥甜品" class="w-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">English Name</label>
+                        <input type="text" id="cat-en" value="${existing ? existing.nameEn : ''}" placeholder="e.g. Desserts" class="w-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2 text-sm font-bold">
+                    </div>
+                    <div class="flex gap-2 pt-2">
+                        <button onclick="closeModal()" class="flex-1 bg-stone-200 text-slate-700 font-extrabold py-2.5 rounded-xl text-xs">取消</button>
+                        <button onclick="saveCategoryForm('${catId || ''}')" class="flex-1 bg-[#D97706] text-white font-extrabold py-2.5 rounded-xl text-xs">儲存分類</button>
+                    </div>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function saveCategoryForm(catId) {
+            const emoji = document.getElementById('cat-emoji').value.trim() || '🍽️';
+            const nameZh = document.getElementById('cat-zh').value.trim();
+            const nameEn = document.getElementById('cat-en').value.trim() || nameZh;
+            if (!nameZh) {
+                showToast('請輸入分類名稱', 'error');
+                return;
+            }
+            if (catId) {
+                const c = state.categories.find(x => x.id === catId);
+                if (c) Object.assign(c, { emoji, nameZh, nameEn });
+            } else {
+                state.categories.push({ id: 'cat_' + Date.now(), emoji, nameZh, nameEn });
+            }
+            saveData();
+            closeModal();
+            renderCategoryTabs();
+            renderAdmin();
+        }
+
+        function deleteCategory(catId) {
+            state.categories = state.categories.filter(c => c.id !== catId);
+            saveData();
+            renderCategoryTabs();
+            renderAdmin();
+        }
+
+        function openDiscountModal(discId = null) {
+            const existing = discId ? state.discounts.find(d => d.id === discId) : null;
+            const modal = document.getElementById('custom-modal');
+            const content = document.getElementById('modal-content');
+            content.innerHTML = `
+                <h3 class="text-base font-black text-slate-900 mb-3">${existing ? '✏️ 編輯折扣規則' : '➕ 新增折扣與優惠對象'}</h3>
+                <div class="space-y-3">
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 mb-1">按鈕名稱 (中)</label>
+                            <input type="text" id="disc-name-zh" value="${existing ? existing.nameZh : ''}" placeholder="教職員 8折" class="w-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2 text-xs font-bold">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 mb-1">Button Name (EN)</label>
+                            <input type="text" id="disc-name-en" value="${existing ? existing.nameEn : ''}" placeholder="Staff 20% Off" class="w-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2 text-xs font-bold">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 mb-1">優惠對象說明 (中)</label>
+                            <input type="text" id="disc-target-zh" value="${existing ? existing.targetZh : ''}" placeholder="教職員" class="w-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2 text-xs font-bold">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 mb-1">Target Audience (EN)</label>
+                            <input type="text" id="disc-target-en" value="${existing ? existing.targetEn : ''}" placeholder="Teachers" class="w-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2 text-xs font-bold">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 mb-1">折扣類型</label>
+                            <select id="disc-type" class="w-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2 text-xs font-bold">
+                                <option value="percent" ${existing && existing.type === 'percent' ? 'selected' : ''}>百分比折扣 (% Off)</option>
+                                <option value="fixed" ${existing && existing.type === 'fixed' ? 'selected' : ''}>定額減免 (-$)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 mb-1">數值 (如 10代表減10%)</label>
+                            <input type="number" id="disc-value" value="${existing ? existing.value : 10}" class="w-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2 text-xs font-bold">
+                        </div>
+                    </div>
+                    <div class="flex gap-2 pt-2">
+                        <button onclick="closeModal()" class="flex-1 bg-stone-200 text-slate-700 font-extrabold py-2.5 rounded-xl text-xs">取消</button>
+                        <button onclick="saveDiscountForm('${discId || ''}')" class="flex-1 bg-indigo-600 text-white font-extrabold py-2.5 rounded-xl text-xs">儲存折扣</button>
+                    </div>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function saveDiscountForm(discId) {
+            const nameZh = document.getElementById('disc-name-zh').value.trim();
+            const nameEn = document.getElementById('disc-name-en').value.trim() || nameZh;
+            const targetZh = document.getElementById('disc-target-zh').value.trim() || nameZh;
+            const targetEn = document.getElementById('disc-target-en').value.trim() || nameEn;
+            const type = document.getElementById('disc-type').value;
+            const value = parseFloat(document.getElementById('disc-value').value) || 0;
+
+            if (!nameZh || value <= 0) {
+                showToast('請輸入完整折扣名稱與數值', 'error');
+                return;
+            }
+            if (discId) {
+                const d = state.discounts.find(x => x.id === discId);
+                if (d) Object.assign(d, { nameZh, nameEn, targetZh, targetEn, type, value });
+            } else {
+                state.discounts.push({ id: 'd_' + Date.now(), nameZh, nameEn, targetZh, targetEn, type, value });
+            }
+            saveData();
+            closeModal();
+            renderPosDiscountPills();
+            renderAdmin();
+        }
+
+        function deleteDiscount(discId) {
+            state.discounts = state.discounts.filter(d => d.id !== discId);
+            if (state.selectedDiscountId === discId) state.selectedDiscountId = null;
+            saveData();
+            renderPosDiscountPills();
+            renderAdmin();
+        }
+
+        function openMenuModal(itemId = null) {
+            const existing = itemId ? state.menu.find(m => m.id === itemId) : null;
+            const catOptions = state.categories.map(c => `<option value="${c.id}" ${existing && existing.categoryKey === c.id ? 'selected' : ''}>${c.emoji} ${c.nameZh}</option>`).join('');
+            const modal = document.getElementById('custom-modal');
+            const content = document.getElementById('modal-content');
+            content.innerHTML = `
+                <h3 class="text-base font-black text-slate-900 mb-3">${existing ? '✏️ 編輯餐點品項' : '➕ 新增雙語餐點'}</h3>
+                <div class="space-y-3">
+                    <div class="grid grid-cols-3 gap-2">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 mb-1">Emoji</label>
+                            <input type="text" id="menu-emoji" value="${existing ? existing.emoji : '🌮'}" class="w-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2 text-sm font-bold text-center">
+                        </div>
+                        <div class="col-span-2">
+                            <label class="block text-xs font-bold text-slate-600 mb-1">所屬分類</label>
+                            <select id="menu-cat" class="w-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2 text-xs font-bold">${catOptions}</select>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">中文餐點名稱</label>
+                        <input type="text" id="menu-zh" value="${existing ? existing.nameZh : ''}" placeholder="例如：墨西哥辣肉醬薯條" class="w-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">English Item Name</label>
+                        <input type="text" id="menu-en" value="${existing ? existing.nameEn : ''}" placeholder="e.g. Chili Cheese Fries" class="w-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">現金券價格 ($)</label>
+                        <input type="number" id="menu-price" value="${existing ? existing.price : 20}" class="w-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl px-3 py-2 text-sm font-bold">
+                    </div>
+                    <div class="flex gap-2 pt-2">
+                        <button onclick="closeModal()" class="flex-1 bg-stone-200 text-slate-700 font-extrabold py-2.5 rounded-xl text-xs">取消</button>
+                        <button onclick="saveMenuForm('${itemId || ''}')" class="flex-1 bg-[#D97706] text-white font-extrabold py-2.5 rounded-xl text-xs">儲存餐點</button>
+                    </div>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function saveMenuForm(itemId) {
+            const emoji = document.getElementById('menu-emoji').value.trim() || '🌮';
+            const categoryKey = document.getElementById('menu-cat').value;
+            const nameZh = document.getElementById('menu-zh').value.trim();
+            const nameEn = document.getElementById('menu-en').value.trim() || nameZh;
+            const price = parseFloat(document.getElementById('menu-price').value) || 0;
+
+            if (!nameZh || price < 0) {
+                showToast('請輸入餐點名稱與有效價格', 'error');
+                return;
+            }
+            if (itemId) {
+                const m = state.menu.find(x => x.id === itemId);
+                if (m) Object.assign(m, { emoji, categoryKey, nameZh, nameEn, price });
+            } else {
+                state.menu.push({ id: 'm_' + Date.now(), emoji, categoryKey, nameZh, nameEn, price, soldOut: false });
+            }
+            saveData();
+            closeModal();
+            renderMenuGrid();
+            renderAdmin();
+        }
+
+        function deleteMenuItem(itemId) {
+            state.menu = state.menu.filter(m => m.id !== itemId);
+            saveData();
+            renderMenuGrid();
+            renderAdmin();
+        }
+
+        function exportCSV() {
+            const headers = ['單號', '時間', '狀態', '來源', '餐點明細', '原價小計', '折扣名稱', '折扣對象', '減免金額', '實收現金券'];
+            const rows = state.orders.map(o => {
+                const timeStr = new Date(o.createdAt).toLocaleString();
+                const itemsStr = o.items.map(i => `${i.nameZh}x${i.qty}${i.notes && i.notes.length ? `(${i.notes.join('/')})` : ''}`).join('; ');
+                return [
+                    `#${o.orderNum}`,
+                    timeStr,
+                    o.status,
+                    o.source || 'pos',
+                    itemsStr,
+                    o.subtotal || o.total,
+                    o.discountName || '-',
+                    o.discountTarget || '-',
+                    o.discountAmount || 0,
+                    o.total
+                ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(',');
+            });
+
+            const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `MSY_Mexico_POS_Report_${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('📥 已匯出 Excel (CSV) 報表！', 'success');
+        }
+
+        function confirmResetData() {
+            if (state.currentUserRole !== 'admin') return;
+            const modal = document.getElementById('custom-modal');
+            const content = document.getElementById('modal-content');
+            content.innerHTML = `
+                <h3 class="text-base font-black text-red-600 mb-2">⚠️ 確認清空所有營業訂單與重置單號？</h3>
+                <p class="text-xs text-slate-600 mb-4">此操作會清除所有歷史訂單紀錄並將取餐單號歸零（#001），但會保留您的菜單與登入密碼設定。</p>
+                <div class="flex gap-2">
+                    <button onclick="closeModal()" class="flex-1 bg-stone-200 text-slate-700 font-extrabold py-2.5 rounded-xl text-xs">取消</button>
+                    <button onclick="executeResetData()" class="flex-1 bg-red-600 text-white font-extrabold py-2.5 rounded-xl text-xs">確認清空重置</button>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function executeResetData() {
+            state.orders = [];
+            state.orderCounter = 1;
+            saveData();
+            closeModal();
+            updateNextOrderNumDisplay();
+            updatePendingBadge();
+            renderKDS();
+            renderAdmin();
+            showToast('🗑️ 營業數據已重置，單號恢復為 #001', 'info');
+        }
+
+        // ==========================================
+        // 10. 通用視窗關閉 & 提示氣泡 (Toast)
+        // ==========================================
+        function closeModal() {
+            const modal = document.getElementById('custom-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const colors = {
+                success: 'bg-emerald-900 text-white border-emerald-700',
+                error: 'bg-red-700 text-white border-red-900',
+                info: 'bg-slate-900 text-white border-slate-700'
+            };
+            const el = document.createElement('div');
+            el.className = `${colors[type] || colors.info} border px-4 py-2 rounded-2xl shadow-lg text-xs font-extrabold transition-all`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                setTimeout(() => el.remove(), 250);
+            }, 2400);
+        }
+
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
